@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<link rel="icon" href="data:,">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Head-Tracked Parallax v2</title>
+<style>
+  html, body { margin: 0; padding: 0; overflow: hidden; background: #000; font-family: system-ui, sans-serif; color: #eee; cursor: default; }
+  #three { display: block; width: 100vw; height: 100vh; }
+  #webcam { position: fixed; bottom: 10px; right: 10px; width: 160px; height: 120px; transform: scaleX(-1); border: 1px solid #333; opacity: 0.4; z-index: 10; border-radius: 4px; }
+  #hud { position: fixed; top: 10px; left: 10px; color: #0f0; font-family: monospace; font-size: 11px; background: rgba(0,0,0,0.55); padding: 8px 10px; z-index: 10; white-space: pre; pointer-events: none; border-radius: 4px; }
+  #calib { position: fixed; top: 10px; right: 10px; font-family: monospace; font-size: 11px; background: rgba(0,0,0,0.55); padding: 8px 10px; z-index: 10; border-radius: 4px; }
+  #calib input { width: 70px; background: #111; color: #fff; border: 1px solid #333; padding: 2px 4px; }
+  #calib label { display: block; margin: 3px 0; }
+  #calib h1 { margin: 0 0 6px 0; font-size: 11px; color: #0ff; letter-spacing: 1px; }
+  #help { position: fixed; bottom: 10px; left: 10px; font-family: monospace; font-size: 11px; color: #888; background: rgba(0,0,0,0.55); padding: 6px 10px; z-index: 10; border-radius: 4px; }
+  #help kbd { background: #222; border: 1px solid #555; padding: 1px 5px; border-radius: 3px; color: #ccc; }
+  #start { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 24px 48px; font-size: 22px; background: linear-gradient(135deg, #0a6, #08a); color: #fff; border: none; border-radius: 10px; cursor: pointer; z-index: 100; box-shadow: 0 8px 24px rgba(0,200,150,0.3); }
+  #start:hover { background: linear-gradient(135deg, #0c8, #0ac); transform: translate(-50%, -50%) scale(1.05); }
+  #start:disabled { background: #333; cursor: wait; transform: translate(-50%, -50%); }
+  body.hide-ui #webcam, body.hide-ui #hud, body.hide-ui #calib, body.hide-ui #help { display: none; }
+  body.fullscreen-mode { cursor: none; }
+  #hands-link {display:block;color:#ffd496;font-size:13px;font-weight:650;text-align:center;text-decoration:none;padding:8px;border:1px solid #ffaa5655;background:#211b19;border-radius:5px;margin-top:9px}
+  #hands-link:hover {background:#443323}
+  #calib a { display: block; margin-top: 8px; color: #95e0ed; }
+  #stop { margin-top: 9px; cursor: pointer; }
+</style>
+</head>
+<body>
+<canvas id="three"></canvas>
+<video id="webcam" autoplay muted playsinline></video>
+<div id="hud">waiting for start...</div>
+<div id="calib">
+  <h1>CALIBRATION</h1>
+  <label>Screen W (mm) <input id="screenW" type="number" value="600"></label>
+  <label>Screen H (mm) <input id="screenH" type="number" value="340"></label>
+  <label>Cam above center (mm) <input id="camOffset" type="number" value="200"></label>
+  <label>Tracking scale <input id="scale" type="number" value="1.0" step="0.1"></label>
+  <label>Smoothing <input id="smooth" type="number" value="0.6" step="0.05" min="0" max="0.95"></label>
+  <label>Predict ms <input id="predict" type="number" value="40" step="5" min="0" max="150"></label>
+  <a id="hands-link" href="./index.html">Open hand tracking →</a>
+  <button id="stop" hidden>Stop camera</button>
+</div>
+<div id="help">
+  <kbd>F</kbd> fullscreen &nbsp; <kbd>H</kbd> hide UI &nbsp; <kbd>S</kbd> stereo (red/cyan) &nbsp; <kbd>Esc</kbd> exit fullscreen
+</div>
+<button id="start">Start tracking</button>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.162.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.162.0/examples/jsm/",
+    "tasks-vision": "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.12/vision_bundle.mjs"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { FaceLandmarker, FilesetResolver } from 'tasks-vision';
+
+const canvas = document.getElementById('three');
+const video  = document.getElementById('webcam');
+const hud    = document.getElementById('hud');
+const startBtn = document.getElementById('start');
+
+// --- Renderer ---
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
+renderer.setPixelRatio(window.devicePixelRatio);
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setClearColor(0x03040a);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.1;
+const gl = renderer.getContext();
+
+// --- Scene ---
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0x05060c, 0.3, 1.6);
+
+const camera = new THREE.PerspectiveCamera(60, 1, 0.003, 10);
+scene.add(camera);
+
+// Post-processing (mono only)
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.55, 0.5, 0.25);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
+// --- Eye state ---
+let eye        = { x: 0, y: 0, z: 0.6 };
+let eyeRaw     = { x: 0, y: 0, z: 0.6 };
+let eyeSmooth  = { x: 0, y: 0, z: 0.6 };
+let eyePrev    = { x: 0, y: 0, z: 0.6 };
+let lastSampleTime = performance.now();
+
+// --- Scene builder: crystal cave ---
+const animated = [];
+
+function buildCave(screenW, screenH) {
+  const depth = 1.0;
+
+  // Ambient + rim lighting — moody, cave-like
+  scene.add(new THREE.AmbientLight(0x202838, 0.8));
+  const key = new THREE.DirectionalLight(0x88aaff, 0.6);
+  key.position.set(0.3, 0.8, 0.4);
+  scene.add(key);
+  const warm = new THREE.DirectionalLight(0xffaa66, 0.3);
+  warm.position.set(-0.4, -0.2, 0.2);
+  scene.add(warm);
+
+  // Floating rock platforms scattered through depth
+  const platforms = [
+    { x: -0.12, y: -0.04, z: -0.25, r: 0.07, color: 0x44aaff },
+    { x:  0.16, y:  0.08, z: -0.50, r: 0.09, color: 0xaa66ff },
+    { x: -0.18, y:  0.10, z: -0.75, r: 0.08, color: 0x44ffcc },
+    { x:  0.08, y: -0.14, z: -0.42, r: 0.06, color: 0xffaa44 },
+    { x:  0.22, y: -0.08, z: -0.85, r: 0.07, color: 0xff55aa },
+  ];
+
+  platforms.forEach(p => {
+    // Rock: flattened, jittered icosahedron
+    const rockGeom = new THREE.IcosahedronGeometry(p.r, 1);
+    const pos = rockGeom.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const jx = (Math.random() - 0.5) * p.r * 0.25;
+      const jy = (Math.random() - 0.5) * p.r * 0.15;
+      const jz = (Math.random() - 0.5) * p.r * 0.25;
+      pos.setXYZ(i, pos.getX(i) + jx, pos.getY(i) * 0.5 + jy, pos.getZ(i) + jz);
+    }
+    rockGeom.computeVertexNormals();
+    const rockMat = new THREE.MeshStandardMaterial({ color: 0x2a3040, roughness: 0.95, metalness: 0.1, flatShading: true });
+    const rock = new THREE.Mesh(rockGeom, rockMat);
+    rock.position.set(p.x, p.y, p.z);
+    rock.userData.bob = { amp: 0.004 + Math.random() * 0.004, freq: 0.5 + Math.random() * 0.8, phase: Math.random() * Math.PI * 2, baseY: p.y };
+    animated.push(rock);
+    scene.add(rock);
+
+    // Crystal cluster on top
+    const n = 3 + Math.floor(Math.random() * 4);
+    for (let j = 0; j < n; j++) {
+      const h = 0.025 + Math.random() * 0.045;
+      const cGeom = new THREE.ConeGeometry(h * 0.28, h, 6);
+      const cMat = new THREE.MeshStandardMaterial({
+        color: p.color,
+        emissive: p.color,
+        emissiveIntensity: 1.8,
+        roughness: 0.15,
+        metalness: 0.4,
+        transparent: true,
+        opacity: 0.88
+      });
+      const crystal = new THREE.Mesh(cGeom, cMat);
+      const ang = (j / n) * Math.PI * 2 + Math.random() * 0.5;
+      const dist = Math.random() * p.r * 0.55;
+      crystal.position.set(
+        p.x + Math.cos(ang) * dist,
+        p.y + p.r * 0.35 + h * 0.4,
+        p.z + Math.sin(ang) * dist
+      );
+      crystal.rotation.z = (Math.random() - 0.5) * 0.25;
+      crystal.rotation.x = (Math.random() - 0.5) * 0.15;
+      crystal.userData.parentBob = rock.userData.bob;
+      crystal.userData.crystalOffset = {
+        x: crystal.position.x - p.x,
+        y: crystal.position.y - p.y,
+        z: crystal.position.z - p.z
+      };
+      animated.push(crystal);
+      scene.add(crystal);
+    }
+
+    // Colored fill light near each platform for radiance
+    const pl = new THREE.PointLight(p.color, 0.9, 0.5, 2);
+    pl.position.set(p.x, p.y + p.r * 0.5, p.z);
+    scene.add(pl);
+  });
+
+  // CENTERPIECE — pokes out of the screen plane
+  const coreGroup = new THREE.Group();
+  coreGroup.position.set(0, 0, 0.07); // 7cm in front of screen
+  coreGroup.userData.spin = { y: 0.008, x: 0.003 };
+  animated.push(coreGroup);
+
+  // Central glowing orb
+  const orbGeom = new THREE.IcosahedronGeometry(0.022, 2);
+  const orbMat = new THREE.MeshStandardMaterial({
+    color: 0xffccaa,
+    emissive: 0xcc6622,
+    emissiveIntensity: 0.9,
+    roughness: 0.25,
+    metalness: 0.85
+  });
+  coreGroup.add(new THREE.Mesh(orbGeom, orbMat));
+
+  // Surrounding crystal shards
+  const shardCount = 6;
+  for (let i = 0; i < shardCount; i++) {
+    const sGeom = new THREE.ConeGeometry(0.012, 0.05, 4);
+    const sMat = new THREE.MeshStandardMaterial({
+      color: 0xcc7733,
+      emissive: 0x884422,
+      emissiveIntensity: 0.5,
+      roughness: 0.3,
+      metalness: 0.6,
+      transparent: true,
+      opacity: 0.85
+    });
+    const shard = new THREE.Mesh(sGeom, sMat);
+    const ang = (i / shardCount) * Math.PI * 2;
+    shard.position.set(Math.cos(ang) * 0.04, Math.sin(ang) * 0.04, 0);
+    shard.rotation.z = ang + Math.PI / 2;
+    coreGroup.add(shard);
+  }
+  scene.add(coreGroup);
+
+  const coreLight = new THREE.PointLight(0xcc7733, 0.7, 0.5, 2);
+  coreLight.position.copy(coreGroup.position);
+  scene.add(coreLight);
+}
+
+// --- Off-axis projection (core math) ---
+function setOffAxis(ex, ey, ez, hw, hh, near = 0.003, far = 10) {
+  ez = Math.max(0.05, ez);
+  const k = near / ez;
+  const left   = (-hw - ex) * k;
+  const right  = ( hw - ex) * k;
+  const bottom = (-hh - ey) * k;
+  const top    = ( hh - ey) * k;
+  camera.projectionMatrix.makePerspective(left, right, top, bottom, near, far);
+  camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+  camera.position.set(ex, ey, ez);
+  camera.quaternion.identity();
+  camera.updateMatrixWorld(true);
+}
+
+// --- Render modes ---
+let stereoMode = false;
+const IPD = 0.063; // 63mm interpupillary distance
+
+function renderFrame(screenW, screenH) {
+  const hw = screenW / 2, hh = screenH / 2;
+
+  if (!stereoMode) {
+    setOffAxis(eye.x, eye.y, eye.z, hw, hh);
+    composer.render();
+    return;
+  }
+
+  // Anaglyph: red = left eye, cyan = right eye
+  renderer.autoClear = false;
+  renderer.setRenderTarget(null);
+  renderer.clear(true, true, true);
+
+  gl.colorMask(true, false, false, true);
+  setOffAxis(eye.x - IPD / 2, eye.y, eye.z, hw, hh);
+  renderer.render(scene, camera);
+
+  gl.clear(gl.DEPTH_BUFFER_BIT);
+  gl.colorMask(false, true, true, true);
+  setOffAxis(eye.x + IPD / 2, eye.y, eye.z, hw, hh);
+  renderer.render(scene, camera);
+
+  gl.colorMask(true, true, true, true);
+  renderer.autoClear = true;
+}
+
+// --- Face tracking ---
+let faceLandmarker = null;
+let lastVideoTime = -1;
+
+async function initMediaPipe() {
+  const fileset = await FilesetResolver.forVisionTasks(
+    "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.12/wasm"
+  );
+  faceLandmarker = await FaceLandmarker.createFromOptions(fileset, {
+    baseOptions: {
+      modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
+      delegate: "GPU"
+    },
+    outputFaceBlendshapes: false,
+    outputFacialTransformationMatrixes: true,
+    runningMode: "VIDEO",
+    numFaces: 1
+  });
+}
+
+function readEyeFromFace() {
+  if (!faceLandmarker || video.readyState < 2) return null;
+  if (video.currentTime === lastVideoTime) return null;
+  lastVideoTime = video.currentTime;
+  const result = faceLandmarker.detectForVideo(video, performance.now());
+  if (!result.facialTransformationMatrixes?.length) return null;
+  const m = result.facialTransformationMatrixes[0].data;
+  const camOffset_mm = parseFloat(document.getElementById('camOffset').value) || 0;
+  const scale = parseFloat(document.getElementById('scale').value) || 1.0;
+  return {
+    x: -m[12] * 10 * scale,
+    y:  m[13] * 10 * scale - camOffset_mm,
+    z: -m[14] * 10 * scale
+  };
+}
+
+// --- Animation loop ---
+let screenW_m = 0.6, screenH_m = 0.34;
+
+let lastFrameTime = performance.now();
+
+function animate() {
+  requestAnimationFrame(animate);
+  const now = performance.now();
+  const dt = now - lastFrameTime;
+  lastFrameTime = now;
+
+  // --- Eye tracking ---
+  const reading = readEyeFromFace();
+  if (reading) {
+    eyePrev = { ...eyeRaw };
+    eyeRaw = { x: reading.x / 1000, y: reading.y / 1000, z: reading.z / 1000 };
+    lastSampleTime = now;
+  }
+
+  // Exponential smoothing
+  const smooth = Math.min(0.95, Math.max(0, parseFloat(document.getElementById('smooth').value) || 0));
+  const a = 1 - smooth;
+  eyeSmooth.x += (eyeRaw.x - eyeSmooth.x) * a;
+  eyeSmooth.y += (eyeRaw.y - eyeSmooth.y) * a;
+  eyeSmooth.z += (eyeRaw.z - eyeSmooth.z) * a;
+
+  // Velocity-based prediction to offset capture latency
+  const predictMs = parseFloat(document.getElementById('predict').value) || 0;
+  const dtPrev = Math.max(16, now - lastSampleTime + 16);
+  const vx = (eyeRaw.x - eyePrev.x) / dtPrev;
+  const vy = (eyeRaw.y - eyePrev.y) / dtPrev;
+  const vz = (eyeRaw.z - eyePrev.z) / dtPrev;
+  eye.x = eyeSmooth.x + vx * predictMs;
+  eye.y = eyeSmooth.y + vy * predictMs;
+  eye.z = eyeSmooth.z + vz * predictMs;
+
+  // --- Animate scene ---
+  animated.forEach(obj => {
+    if (obj.userData.spin) {
+      obj.rotation.x += obj.userData.spin.x || 0;
+      obj.rotation.y += obj.userData.spin.y || 0;
+      obj.rotation.z += obj.userData.spin.z || 0;
+    }
+    if (obj.userData.bob) {
+      const b = obj.userData.bob;
+      obj.position.y = b.baseY + Math.sin(now * 0.001 * b.freq + b.phase) * b.amp;
+    }
+    if (obj.userData.parentBob && obj.userData.crystalOffset) {
+      const b = obj.userData.parentBob;
+      const parentY = b.baseY + Math.sin(now * 0.001 * b.freq + b.phase) * b.amp;
+      obj.position.y = parentY + obj.userData.crystalOffset.y;
+    }
+  });
+
+  // --- Render ---
+  renderFrame(screenW_m, screenH_m);
+
+  hud.textContent =
+    `eye x=${(eye.x*1000).toFixed(0)}mm y=${(eye.y*1000).toFixed(0)}mm z=${(eye.z*1000).toFixed(0)}mm\n` +
+    `screen ${(screenW_m*1000).toFixed(0)}x${(screenH_m*1000).toFixed(0)}mm` +
+    (stereoMode ? '  [STEREO]' : '');
+}
+
+// --- Keyboard ---
+document.addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  if (k === 'f') {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen();
+      document.body.classList.add('fullscreen-mode', 'hide-ui');
+    } else {
+      document.exitFullscreen();
+    }
+  } else if (k === 'h') {
+    document.body.classList.toggle('hide-ui');
+  } else if (k === 's') {
+    stereoMode = !stereoMode;
+  }
+});
+document.addEventListener('fullscreenchange', () => {
+  if (!document.fullscreenElement) {
+    document.body.classList.remove('fullscreen-mode', 'hide-ui');
+  }
+});
+
+// --- Start ---
+function releaseCamera() {
+  video.srcObject?.getTracks().forEach(track => track.stop());
+  video.srcObject = null;
+}
+window.addEventListener('pagehide', releaseCamera);
+document.getElementById('stop').addEventListener('click', () => {
+  releaseCamera();
+  location.reload();
+});
+startBtn.addEventListener('click', async () => {
+  startBtn.disabled = true;
+  startBtn.textContent = 'starting webcam...';
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { width: 640, height: 480, facingMode: 'user' }, audio: false
+    });
+    video.srcObject = stream;
+    await new Promise(r => video.onloadedmetadata = r);
+    await video.play();
+
+    startBtn.textContent = 'loading face model...';
+    await initMediaPipe();
+
+    screenW_m = (parseFloat(document.getElementById('screenW').value) || 600) / 1000;
+    screenH_m = (parseFloat(document.getElementById('screenH').value) || 340) / 1000;
+    buildCave(screenW_m, screenH_m);
+
+    startBtn.remove();
+    document.getElementById('stop').hidden = false;
+    hud.textContent = 'tracking...';
+    animate();
+  } catch (e) {
+    releaseCamera();
+    console.error(e);
+    hud.textContent = 'error: ' + e.message;
+    startBtn.disabled = false;
+    startBtn.textContent = 'Retry';
+  }
+});
+
+window.addEventListener('resize', () => {
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  composer.setSize(window.innerWidth, window.innerHeight);
+  bloom.setSize(window.innerWidth, window.innerHeight);
+});
+</script>
+</body>
+</html>

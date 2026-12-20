@@ -1,0 +1,3005 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<link rel="icon" href="data:,">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parallax Hands</title>
+<style>
+  :root { color-scheme: dark; --amber:#ffcb8e; --dim:#bdcce0; --line:#adc6ef30; --ink:#080e1bea; }
+  * { box-sizing:border-box }
+  html,body { margin:0; height:100%; overflow:hidden; background:#050714; color:#f2f6ff;
+    font:13px/1.5 "Segoe UI",system-ui,sans-serif }
+  #three { display:block; width:100vw; height:100vh }
+  button,select,input { font:inherit; color:inherit }
+  button,select,summary { cursor:pointer }
+  button:disabled,select:disabled { cursor:default; opacity:.68 }
+  button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible {outline:2px solid #a9e6ff;outline-offset:3px}
+  .panel,#gate .card,#webcam { background:var(--ink); border:1px solid var(--line); border-radius:14px;
+    box-shadow:0 6px 22px #02061144; transition:opacity .25s }
+  .panel,#webcam { position:fixed; z-index:10 }
+  .panel { padding:12px 16px }
+  body.clean .panel,body.clean .panel *,body.clean #webcam,#webcam.off,body.clean #gate,body.clean #gate .card { opacity:0;pointer-events:none }
+  #identity { left:18px;top:18px;padding:11px 16px 11px 13px; display:flex;align-items:center; gap:12px }
+  #identity svg { flex:none }
+  #identity h1 { margin:0;color:#f6faff;font-size:13px;font-weight:670;line-height:1.35;letter-spacing:.155em }
+  #identity h1 span { font-weight:400; color:#b7c7dc }
+  #status { display:block; color:var(--dim); font-size:12px; margin-top:2px; max-width:min(36vw,390px);overflow-wrap:anywhere }
+  #status.ready {color:#86e6dd}
+  #hud { pointer-events:none;top:99px;left:18px;font:11px/1.65 Consolas,monospace;color:#cad8e8;
+    white-space:pre-wrap;overflow-wrap:anywhere;max-width:calc(100vw - 360px) }
+  #hud b,#keys b,#gate b,#keys summary:hover,#calib summary:hover {color:var(--amber)}
+  #calib { right:18px;top:18px;width:276px;padding:10px 15px }
+  #calib label { display:flex;align-items:center;justify-content:space-between;color:var(--dim);gap:10px;margin:4px 0 7px }
+  #calib input,#calib select,#stop { padding:4px 8px; border-radius:7px; border:1px solid #a3bbdc36; color:#f0f5ff;background:#151f30;min-width:0;max-width:168px }
+  #calib select { width:164px }
+  #calib input { width:72px;text-align:right }
+  #calib summary { font-size:12px;padding:6px 0 1px;color:var(--dim); }
+  #calib details { border-top:1px solid var(--line) }
+  #calib details[open] summary {margin-bottom:9px}
+  #calib #stop { float:right; padding:2px 0 2px 8px; margin-top:3px; font-size:12px; color:var(--amber); background:transparent;border:0 }
+  #calib #stop:hover {color:white}
+  #gate { position:fixed;inset:0;display:grid;place-items:end center;pointer-events:none;
+    padding:0 18px clamp(20px,4.25vh,52px); transition:opacity .25s }
+  #gate .card { pointer-events:auto; display:flex;align-items:center;justify-content:space-between;
+    gap:26px;padding:17px 20px 17px 22px;max-width:min(644px,94vw);background:#080f1df5 }
+  #gate h2 {margin:0;font-size:18px;font-weight:600;letter-spacing:-.01em}
+  #gate p {margin:3px 0 0;line-height:1.45;color:#d5dfef;font-size:14px}
+  #gate #gateMsg {color:#a1b5cb;font-size:12px;margin-top:5px}
+  #start { flex:none; color:#261708;font-size:14px;font-weight:650;padding:12px 20px;
+    background:var(--amber);border:0;border-radius:9px }
+  #start:hover { background:#ffdbac }
+  #gate.gone,body:has(#gate:not(.gone)) #keys { display:none }
+  #keys { bottom:18px;left:18px; max-width:calc(100vw - 315px);color:var(--dim);font-size:13px;line-height:1.8 }
+  #keys summary {color:#eaf3ff}
+  #keys p {margin:6px 0 0;white-space:pre-line}
+  kbd { font:11px Consolas,monospace; color:#fff; padding:1px 5px; border:1px solid var(--line);border-radius:4px }
+  #webcam { bottom:18px;right:18px;width:min(224px,26vw);aspect-ratio:1.5;object-fit:contain;transform:scaleX(-1) }
+  #nogpu {left:50%;transform:translateX(-50%);top:18px;width:min(34vw,480px);border-color:#f4bb7180;z-index:9}
+  @media(max-width:960px),(max-height:570px){
+    #hud,#nogpu,#keys { display:none }
+    #calib { top:10px;right:10px;max-width:80vw;max-height:calc(100vh - 24px);overflow:auto }
+    #identity {top:10px;left:10px}
+    #gate {padding:0 12px 12px}
+    #gate .card {gap:15px;padding:12px 18px}
+    #gate #gateMsg {font-size:11px}
+  }
+  @media(max-width:585px) {
+    #identity {display:none}
+    #gate .card {flex-direction:column;gap:11px;text-align:center}
+    #gate h2 {font-size:16px}
+    #start {padding:10px 18px}
+  }
+  #faceNote {margin:0 0 9px;color:#abbfd6;font-size:12px;line-height:1.38}
+  #calib {max-height:calc(100vh - 38px);overflow:auto}
+  #facePreview {position:fixed;right:calc(min(224px,26vw) + 30px);bottom:18px;
+    width:min(224px,26vw);aspect-ratio:1.5;z-index:10;pointer-events:none;
+    border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#080e1b;
+    transition:opacity .25s}
+  #faceVideo {display:block;width:100%;height:100%;object-fit:contain;transform:scaleX(-1)}
+  #facePreview span {position:absolute;bottom:6px;left:8px;font-size:12px;background:#020713b8;border-radius:4px;padding:1px 5px}
+  body.clean #facePreview,#webcam.off ~ #facePreview {opacity:0}
+  #calib {width:300px}
+  #cameraBar {display:flex;gap:8px;margin:10px 0;align-items:stretch}
+  #cameraBar button,#calib #cameraBar #stop {float:none;margin:0;padding:7px 9px;border-radius:8px;
+    border:1px solid var(--line);background:#172437;color:#dfeaf8;font-size:12px;font-weight:600;flex:1}
+  #calib #cameraBar #start {background:var(--amber);color:#221708}
+  #calib #cameraBar #stop {color:var(--amber)}
+  #cameraBar button:hover {filter:brightness(1.18)}
+  #cameraBar [hidden] {display:none}
+  #faceNote:has(+ #stereoBox[hidden]) {color:#c5d7e9}
+  #calib {z-index:14}
+  @media(max-width:950px){body:has(#calib details[open]) #gate .card{display:none}}
+  #stereoBox {padding:9px 0 12px;border-block:1px solid var(--line);margin-bottom:9px}
+  #stereoBox h2 {font-size:13px;color:#9fe5f5;margin:0 0 6px;font-weight:600}
+  #stereoBox p {font-size:12px;color:#cfd9e6;margin:5px 0 10px;line-height:1.5}
+  #stereoBox [hidden],#calib label:has(#heightMode:disabled){display:none}
+  #stereoBox div {display:flex;gap:7px;flex-wrap:wrap}
+  #stereoBox button {font-size:12px;font-weight:600;line-height:1.4;border:1px solid var(--line);padding:7px 10px;background:#213148;color:white;border-radius:7px}
+  #stereoBox #stereoResume,#stereoResume[hidden]+#stereoStart {color:#221708;background:var(--amber)}
+  #stereoBox button:hover {filter:brightness(1.14)}
+  #stereoGuide {left:50%;top:24px;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 685px);border-color:#f4c78a79;color:var(--amber);font-size:16px;font-weight:600;text-align:center}
+  @media (max-width:975px){#stereoGuide{top:108px;left:12px;transform:none;max-width:calc(100vw - 360px);font-size:13px}}
+  @media (max-width:575px){#stereoGuide{display:none}}
+  #reachBox{margin:0 0 8px;padding:7px 9px;border-radius:9px;background:#1f334680;border:1px solid #41566a77}
+  #reachBox[hidden],#reachPreview[hidden]{display:none}
+  #calib .reachRow{display:flex;justify-content:space-between;gap:10px}
+  #calib .reachRow label{gap:6px;margin:0}
+  #calib #reachSide{width:73px}#calib #reachGain{width:63px}
+  #reachNote{margin:6px 0 0;color:#c7d9e9;font-size:12px;line-height:1.45}
+  #reachNote[data-live="yes"]{color:#8aead6}
+  #reachPreview{position:fixed;bottom:18px;right:calc(min(448px,52vw) + 42px);z-index:10;
+    width:min(207px,23vw);overflow:hidden;border-radius:14px;pointer-events:none;
+    background:#080e1b;border:1px solid var(--line);transition:opacity .25s}
+  #facePreview[hidden] ~ #reachPreview{right:calc(min(224px,26vw) + 30px)}
+  #reachPreview canvas{display:block;width:100%;height:auto}
+  #reachPreview span{position:absolute;bottom:6px;left:8px;font-size:12px;padding:1px 6px;
+    background:#020713d4;border-radius:4px;color:#c9eee9}
+  body.clean #reachPreview,#webcam.off ~ #reachPreview{opacity:0}
+  @media(max-width:800px){#reachPreview,#facePreview,#webcam{bottom:55px}}
+
+  #gate a { color: #95e0ed; }
+</style>
+
+</head>
+<body>
+<canvas id="three"></canvas>
+<video id="webcam" class="off" autoplay muted playsinline></video>
+<div id="facePreview" hidden>
+  <video id="faceVideo" autoplay muted playsinline></video>
+  <span>Face</span>
+</div>
+<div id="reachPreview" hidden>
+  <canvas id="reachCanvas" width="416" height="312"></canvas>
+  <span id="reachBadge">Side · looking</span>
+</div>
+<div class="panel" id="identity">
+  <svg width="42" height="42" viewBox="0 0 44 44" aria-hidden="true" fill="none">
+    <g transform="rotate(-26 22 22)">
+      <circle cx="22" cy="22" r="11.5" fill="#95e0ed"/>
+      <path d="M11 18Q22 22 33 18M11 24Q22 28 33 24" stroke="#274364" stroke-width="1.5"/>
+      <ellipse cx="22" cy="22" rx="20.5" ry="5.8" stroke="#ffcb8e" stroke-width="1.7"/>
+    </g>
+  </svg>
+  <div><h1>PARALLAX <span>HANDS</span></h1><span id="status">Camera off</span></div>
+</div>
+<div id="hud" class="panel" hidden></div>
+<div id="stereoGuide" role="status" class="panel" hidden></div>
+<div id="calib" class="panel">
+
+  <label>Camera <select id="source" aria-label="Camera"><option value="">System default</option></select></label>
+  <label>Aim <select id="aimMode" aria-label="Aim"><option value="guided">Guided</option><option value="sightline">Eye through hand</option></select></label>
+  <label>Side camera <select id="reachSource" aria-label="Side camera"><option value="">Off</option></select></label>
+  <div id="reachBox" hidden>
+    <div class="reachRow"><label>On my <select id="reachSide" aria-label="Side camera position"><option value="1">Left</option><option value="-1">Right</option></select></label>
+    <label>Gain <input type="number" id="reachGain" aria-label="Side reach gain" value="1" min="0.3" step="0.1" max="2.5"></label></div>
+    <p id="reachNote">Tracking will use the side view for reach.</p>
+  </div>
+
+  <div id="cameraBar">
+    <button id="start" type="button">Start camera</button>
+    <button id="stop" type="button" hidden>Stop camera</button>
+    <button id="refreshCameras" type="button">Refresh cameras</button>
+  </div>
+  <details><summary>Calibration</summary>
+  <label>Face camera <select id="faceSource" aria-label="Face camera" aria-describedby="faceNote"><option value="">Same camera</option></select></label>
+  <p id="faceNote" role="status">Looking for cameras…</p>
+  <section id="stereoBox" hidden>
+    <h2>Stereo depth</h2>
+    <label>Lens gap (mm) <input id="baseline" type="number" value="142" min="40" max="450" step="1" required></label>
+    <label id="eyeRangeRow" title="Optional distance from the midpoint of the two lenses to your eyes when seated normally.">Eye range (mm) <input id="eyeRange" type="number" placeholder="Optional" min="210" max="2100" step="1"></label>
+    <p id="stereoState" role="status"></p>
+    <div><button id="stereoResume" hidden>Use saved setup</button><button id="stereoStart">Calibrate stereo</button><button id="stereoStop" hidden>Stop stereo</button></div>
+  </section>
+  <label>Eye height <select id="heightMode" aria-label="Eye height">
+    <option value="auto">Auto level</option><option value="fixed">Lock height</option><option value="free">Free</option>
+  </select></label>
+  <label>Monitor width (mm) <input id="screenW" type="number" value="600" step="5"></label>
+  <label>Camera above centre (mm) <input id="camOffset" type="number" value="200" step="5"></label>
+  <label>Tracking scale <input id="scale" type="number" value="1.0" step="0.05"></label>
+  <label>Prediction (ms) <input id="predict" type="number" value="50" step="5" min="0" max="120"></label>
+  </details>
+</div>
+<details id="keys" class="panel">
+  <summary><b>Close</b> to hold &nbsp; · &nbsp; <b>Open</b> to release &nbsp; · &nbsp; <kbd>H</kbd> hide controls</summary>
+  <p>Point to select a shape. Pause over it, then sweep an open palm to push.
+  <kbd>F</kbd> fullscreen &nbsp; <kbd>V</kbd> preview &nbsp; <kbd>R</kbd> re-centre &nbsp; <kbd>X</kbd> reset shapes &nbsp; <kbd>D</kbd> tracking details
+  <kbd>M</kbd> mouse view &nbsp; <kbd>Shift</kbd> + mouse simulates a hand. Click to grab, hold <kbd>Ctrl</kbd> to point or scroll to reach.</p>
+</details>
+
+<div id="nogpu" class="panel" hidden><b>This browser is rendering on the CPU.</b> Graphics acceleration is off, so this is running in lite mode and will still be slow. Turn it on in the browser's settings under System, relaunch, and reload.</div>
+<div id="gate"><div class="card">
+  <div>
+    <h2>Pick up a shape</h2>
+    <p>Aim your palm until a shape lights up. <b>Close your fist</b> to move it, then open your hand to let go.</p>
+    <p id="gateMsg" role="status">Start camera at the top right, or press M to use your mouse. Hold Shift and drag to grab.</p>
+    <p><a href="./head-tracking.html">Head tracking only</a> · <a href="./crystals.html">Crystal cave</a></p>
+  </div>
+</div></div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.162.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.162.0/examples/jsm/",
+    "tasks-vision": "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.12/vision_bundle.mjs"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+// MediaPipe is imported lazily in startTracking() so the scene is on screen
+// before (and regardless of whether) the face model downloads.
+
+const $ = (id) => document.getElementById(id);
+const canvas = $('three'), video = $('webcam'), hud = $('hud');
+
+// ---------------------------------------------------------------------------
+// Settings (persisted)
+// ---------------------------------------------------------------------------
+const SETTINGS_KEY = 'parallax.v1.settings';
+const settings = { screenW: 600, camOffset: 200, scale: 1.0, predict: 50, aimMode: "guided", heightMode: "auto" };
+try {
+  const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
+  for (const k of Object.keys(settings)) {
+    const value = saved[k];
+    if (k === 'aimMode' && ['guided','sightline'].includes(value)) settings[k] = value;
+    if (k === 'heightMode' && ['auto','fixed','free'].includes(value)) settings[k] = value;
+    if (typeof settings[k] === 'number' && Number.isFinite(value)) settings[k] = value;
+  }
+} catch {}
+for (const k of Object.keys(settings)) {
+  const el = $(k);
+  if (!el) { delete settings[k]; continue; }     // a setting saved by an older version of this page that no longer exists
+  el.value = settings[k];
+  el.addEventListener('input', () => {
+    if (k==='aimMode' || k==='heightMode') {
+      settings[k]=el.value;
+      if(k==='heightMode') resetLevel();
+      clearHandTargets();
+      try {localStorage.setItem(SETTINGS_KEY,JSON.stringify(settings));} catch {}
+      return;
+    }
+    const v = parseFloat(el.value);
+    if (!Number.isFinite(v)) return;
+    settings[k] = v;
+    try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch {}
+    if (k === 'screenW') scheduleRebuild();
+    if ((k==='scale'||k==='camOffset') && !sampling() && settings.heightMode!=='free') resetLevel();
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Renderer + post chain
+// ---------------------------------------------------------------------------
+// Anti-aliasing lives on the composer's render target (4x MSAA), not on the
+// default framebuffer: once you render through EffectComposer the canvas's own
+// `antialias` flag does nothing, which is half of why the old version was soft.
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = .94;
+
+// Is this browser actually using a GPU? With "graphics acceleration" switched
+// off (or a blocklisted driver) Chrome silently renders WebGL on the CPU
+// (WARP / SwiftShader), and no scene this size can be smooth there. Detect it,
+// say so on screen, and fall back to a lite pipeline: half resolution, no
+// MSAA, no bloom, no mirror pass, no shadows.
+// Override with ?quality=full or ?quality=lite.
+const GL_NAME = (() => { const g = renderer.getContext(), e = g.getExtension('WEBGL_debug_renderer_info');
+  return e ? String(g.getParameter(e.UNMASKED_RENDERER_WEBGL)) : ''; })();
+const SOFTWARE_GL = /basic render|swiftshader|llvmpipe|software|warp/i.test(GL_NAME);
+const GL_SHORT = (GL_NAME.match(/ANGLE \([^,]*, ([^,(]+)/)?.[1] || GL_NAME || 'unknown GL').trim();
+const DIAG = new URLSearchParams(location.search).has('diag');
+hud.hidden=!DIAG;
+const qParam = new URLSearchParams(location.search).get('quality');
+const LITE = qParam ? qParam === 'lite' : SOFTWARE_GL;
+renderer.shadowMap.enabled = !LITE;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const MAX_ANISO = renderer.capabilities.getMaxAnisotropy();
+
+const scene = new THREE.Scene();
+// Projection is overridden every frame (off-axis); only position matters.
+const camera = new THREE.PerspectiveCamera(60, 1, 0.01, 500);
+const mirrorCam = new THREE.PerspectiveCamera(60, 1, 0.01, 500);
+scene.add(camera);
+
+const NEAR = 0.01, FAR = 500;
+const BASE_DPR = Math.min(window.devicePixelRatio || 1, 2);
+const SCALE_MAX = LITE ? 0.6 : 1.0, SCALE_MIN = LITE ? 0.3 : 0.5;
+let renderScale = LITE ? 0.5 : 1.0;          // driven by the frame-time governor
+
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: LITE ? 0 : 4 }));
+composer.renderTarget1.samples = 0;          // only the scene buffer (renderTarget2) needs MSAA
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.068, 0.28, 1.24);
+bloom.enabled = !LITE;
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
+// Planar reflection buffer for the floor (half resolution, mip-mapped so the
+// floor shader can blur it by roughness).
+const mirrorRT = new THREE.WebGLRenderTarget(1, 1, {
+  type: THREE.HalfFloatType, generateMipmaps: true,
+  minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter,
+});
+const uMainRes = { value: new THREE.Vector2(1, 1) };
+const uTime = { value: 0 };
+const uViewH = { value: 1 };
+
+function applySize() {
+  roomDirty=true;
+  const w = Math.max(2, window.innerWidth), h = Math.max(2, window.innerHeight), pr = BASE_DPR * renderScale;
+  renderer.setPixelRatio(pr);
+  renderer.setSize(w, h, false);
+  composer.setPixelRatio(pr);
+  composer.setSize(w, h);
+  const bw = Math.max(1, Math.floor(w * pr)), bh = Math.max(1, Math.floor(h * pr));
+  mirrorRT.setSize(Math.max(1, bw >> 1), Math.max(1, bh >> 1));
+  uMainRes.value.set(bw, bh);
+  uViewH.value = bh;
+}
+
+// ---------------------------------------------------------------------------
+// Small utilities
+// ---------------------------------------------------------------------------
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+}
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+function canvasTexture(size, draw, { srgb = false } = {}) {
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  draw(c.getContext('2d'), size);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = MAX_ANISO;                  // floor is seen at grazing angles; without this it smears
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+// Shared GLSL: hash/noise + the dusk sky. The same sky function lights the
+// scene (via the PMREM environment), fills the background, and is what the
+// lake reflects, so everything agrees about where the light comes from.
+const GLSL_SKY = /* glsl */`
+  float hash13(vec3 p){ p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+  float hash12(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+  float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+    return mix(mix(hash12(i), hash12(i+vec2(1,0)), f.x), mix(hash12(i+vec2(0,1)), hash12(i+vec2(1,1)), f.x), f.y); }
+  float fbm(vec2 p){ float s = 0.0, a = 0.5; for (int i = 0; i < 4; i++){ s += a * vnoise(p); p = p * 2.03 + 17.1; a *= 0.5; } return s; }
+  const vec3 SUN_DIR = vec3(-.188, -.019, -.982);
+  vec3 skyColor(vec3 d){
+    float e = max(0.,d.y+.064);
+    float glow = pow(max(dot(d,normalize(SUN_DIR)),0.),65.);
+    vec3 sky = mix(vec3(.005,.013,.044),vec3(.035,.096,.21),exp(-e*12.));
+    sky = mix(sky,vec3(.31,.12,.175),exp(-e*24.)*.93);
+    sky += vec3(.63,.22,.043)*glow*exp(-e*10.);
+    sky += vec3(.18,.086,.04)*pow(max(dot(d,normalize(SUN_DIR)),0.),980.);
+    return mix(sky,vec3(.012,.022,.055),1.-smoothstep(-.3,-.04,d.y));
+  }
+`;
+
+// ---------------------------------------------------------------------------
+// Environment: image-based lighting from a procedural studio-at-dusk
+// ---------------------------------------------------------------------------
+// No HDRI download: a tiny scene (the dusk sky + a few HDR "softboxes") is
+// pre-filtered once with PMREM. This is what gives every PBR surface something
+// to reflect, and the reflections slide across them as your head moves.
+function buildEnvironment() {
+  const env = new THREE.Scene();
+  env.add(new THREE.Mesh(
+    new THREE.SphereGeometry(20, 48, 24),
+    new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      vertexShader: `varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: `varying vec3 vDir; ${GLSL_SKY} void main(){ gl_FragColor = vec4(skyColor(normalize(vDir)) * 1.4, 1.0); }`,
+    })));
+  const box = new THREE.BoxGeometry(1, 1, 1);
+  const softbox = (hex, gain, pos, size) => {
+    const m = new THREE.Mesh(box, new THREE.MeshBasicMaterial({ color: new THREE.Color(hex).multiplyScalar(gain) }));
+    m.position.set(...pos); m.scale.set(...size); env.add(m);
+  };
+  softbox(0xffe8ce, 4.3, [-4, 9, 6],   [7, 0.2, 4]);     // big warm-white key, up and toward the viewer
+  softbox(0x7acaff, 3.5, [9, 2, -1],   [0.2, 5, 1.2]);   // amber strip, right
+  softbox(0xffb47a, 3.0, [-9, 2, -3],  [0.2, 5, 1.2]);   // amber strip, left
+  softbox(0x7cafff, 3.3, [3, 5, -9],   [5, 0.2, 0.8]);   // cool rim, behind
+  softbox(0xbddaff, 1.6, [3, 1, 9], [4.2, 5, .2]);
+
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(env, 0.02, 0.1, 100).texture;
+  pmrem.dispose();
+}
+
+// ---------------------------------------------------------------------------
+// The vista beyond the room: sky at infinity, layered ridges, a lake
+// ---------------------------------------------------------------------------
+// The sky is drawn rotation-only and pinned to the far plane, so it has zero
+// parallax, exactly like a real sky. Ridges sit 8-40 m out and creep slightly;
+// the room is under a metre deep and swings hard. That spread of depths is the
+// whole illusion.
+function buildVista() {
+  const g = new THREE.Group();
+
+  const sky = new THREE.Mesh(
+    new THREE.SphereGeometry(1, 48, 24),
+    new THREE.ShaderMaterial({
+      side: THREE.BackSide, depthWrite: false, uniforms: { uTime },
+      vertexShader: /* glsl */`
+        varying vec3 vDir;
+        void main(){
+          vDir = position;
+          vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0);
+          gl_Position = p.xyww;                 // z = w  ->  depth 1.0, behind everything
+        }`,
+      fragmentShader: /* glsl */`
+        varying vec3 vDir; uniform float uTime;
+        ${GLSL_SKY}
+        void main(){
+          vec3 d = normalize(vDir);
+          vec3 c = skyColor(d);
+          // Stars: one candidate per cell of a 3D grid sampled on the view sphere.
+          vec3 p = d * 245.0; vec3 ip = floor(p); vec3 fp = fract(p) - 0.5;
+          float h = hash13(ip);
+          float star = (1.-smoothstep(.01,.18,length(fp))) * step(.92,h);
+          float tw = 0.75 + 0.25 * sin(uTime * (1.0 + 3.0 * fract(h * 57.3)) + h * 40.0);
+          float vis = smoothstep(-.05,.055,d.y)*(1.-.45*pow(max(dot(d,SUN_DIR),0.),50.));
+          c += vec3(0.9, 0.95, 1.1) * star * tw * vis * (.36 + 1.1 * fract(h * 131.7));
+          // A faint violet veil so the upper sky is not a flat gradient.
+          float veil = fbm(d.xz / (0.35 + d.y) * 1.8 + 3.0);
+          c += vec3(0.10, 0.05, 0.16) * smoothstep(0.45, 0.85, veil) * smoothstep(-.03,.16,d.y) * .24;
+          gl_FragColor = vec4(c, 1.0);
+        }`,
+    }));
+  sky.frustumCulled = false;
+  sky.renderOrder = -10;
+  g.add(sky);
+
+  // Ridge silhouettes. Vertex colours bake in aerial perspective: farther
+  // layers and lower slopes drift toward the horizon haze.
+  const rnd = mulberry32(7);
+  const vn = (x, s) => { const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f);
+    const h = (n) => { const q = Math.sin(n * 127.1 + s * 311.7) * 43758.5453; return q - Math.floor(q); };
+    return h(i) * (1 - u) + h(i + 1) * u; };
+  const ridge = (x, s) => { let h = 0, a = 1, f = 1, n = 0;
+    for (let o = 0; o < 5; o++) { h += a * (1 - Math.abs(2 * vn(x * f + o * 9.7, s) - 1)); n += a; a *= 0.5; f *= 2.13; }
+    return h / n; };
+  const haze = new THREE.Color().setRGB(0.19, 0.098, 0.18);
+  const dark = new THREE.Color().setRGB(0.004, 0.013, 0.044);
+  const layers = [ { z: -8, amp: 0.55, k: 0.05 }, { z: -14, amp: 1.05, k: 0.17 }, { z: -24, amp: 2.0, k: 0.36 }, { z: -42, amp: 3.6, k: 0.60 } ];
+  const mat = new THREE.MeshBasicMaterial({ vertexColors: true });
+  for (const L of layers) {
+    const N = 800, width = -L.z * 5, seed = rnd() * 100;
+    const pos = new Float32Array((N + 1) * 6), col = new Float32Array((N + 1) * 6), idx = [];
+    const top = dark.clone().lerp(haze, L.k), foot = dark.clone().lerp(haze, Math.min(1, L.k + 0.12));
+    for (let i = 0; i <= N; i++) {
+      const x = (i / N - 0.5) * width;
+      const y = -0.23 * L.amp + ridge(i / N * 12 + seed, seed) * L.amp + L.z*.052;
+      pos.set([x, y, L.z, x, -5.0, L.z], i * 6);
+      col.set([top.r, top.g, top.b, foot.r, foot.g, foot.b], i * 6);
+      if (i < N) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    geo.setIndex(idx);
+    g.add(new THREE.Mesh(geo, mat));
+  }
+
+  // Lake: a plane that reflects the same sky function, with slow ripples and
+  // distance haze so it dissolves into the horizon instead of ending.
+  const lake = new THREE.Mesh(
+    new THREE.PlaneGeometry(600, 600),
+    new THREE.ShaderMaterial({
+      uniforms: { uTime },
+      vertexShader: `varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+      fragmentShader: /* glsl */`
+        varying vec3 vW; uniform float uTime;
+        ${GLSL_SKY}
+        void main(){
+          vec3 v = normalize(vW - cameraPosition);
+          float dist = length(vW - cameraPosition);
+          vec2 q = vW.xz * 0.9;
+          vec2 rip = vec2(fbm(q + uTime * 0.05), fbm(q.yx - uTime * 0.04)) - 0.5;
+          vec3 r = normalize(vec3(v.x + rip.x * 0.10, -v.y + abs(rip.y) * 0.05, v.z));
+          vec3 c = skyColor(r) * 0.32 + vec3(0.004, 0.008, 0.016);
+          c = mix(c, skyColor(normalize(vec3(v.x,0.,v.z))), smoothstep(18.,72.,dist));
+          gl_FragColor = vec4(c, 1.0);
+        }`,
+    }));
+  lake.rotation.x = -Math.PI / 2;
+  lake.position.set(0, -1.3, -150);
+  g.add(lake);
+
+  scene.add(g);
+}
+
+// ---------------------------------------------------------------------------
+// Materials (created once, shared across rebuilds)
+// ---------------------------------------------------------------------------
+const tex = {
+  floorColor: canvasTexture(1024, (g, S) => {
+    const r = mulberry32(11), n = 4, t = S / n;
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      g.fillStyle = `hsl(${222 + r() * 10}, 16%, ${10 + r() * 3.5}%)`; g.fillRect(x * t, y * t, t, t);
+    }
+    for (let i = 0; i < 9000; i++) { g.fillStyle = `rgba(255,255,255,${r() * 0.035})`; g.fillRect(r() * S, r() * S, 1 + r() * 2, 1 + r() * 2); }
+    g.strokeStyle = 'rgba(0,0,0,0.9)'; g.lineWidth = 3;
+    for (let i = 0; i <= n; i++) { g.beginPath(); g.moveTo(i * t, 0); g.lineTo(i * t, S); g.moveTo(0, i * t); g.lineTo(S, i * t); g.stroke(); }
+  }, { srgb: true }),
+  floorRough: canvasTexture(1024, (g, S) => {
+    const r = mulberry32(12), n = 4, t = S / n;
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const v = Math.round(86 + r() * 34); g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x * t, y * t, t, t);
+    }
+    for (let i = 0; i < 5000; i++) { const v = Math.round(75 + r() * 52); g.fillStyle = `rgba(${v},${v},${v},0.35)`; g.fillRect(r() * S, r() * S, 2 + r() * 5, 1 + r() * 2); }
+    g.strokeStyle = 'rgb(210,210,210)'; g.lineWidth = 4;
+    for (let i = 0; i <= n; i++) { g.beginPath(); g.moveTo(i * t, 0); g.lineTo(i * t, S); g.moveTo(0, i * t); g.lineTo(S, i * t); g.stroke(); }
+  }),
+  wallColor: canvasTexture(512, (g, S) => {
+    const r = mulberry32(21);
+    g.fillStyle = 'hsl(216, 24%, 22%)'; g.fillRect(0, 0, S, S);
+    for (let i = 0; i < 2600; i++) { g.fillStyle = `rgba(255,255,255,${r() * 0.03})`; g.fillRect(r() * S, r() * S, 1 + r() * 26, 1); }
+    g.strokeStyle = 'hsl(226, 18%, 4%)'; g.lineWidth = 6; g.strokeRect(3, 3, S - 6, S - 6);
+    g.strokeStyle = 'hsl(226, 12%, 29%)'; g.lineWidth = 2; g.strokeRect(11, 11, S - 22, S - 22);
+  }, { srgb: true }),
+};
+
+const mats = {
+  wall: new THREE.MeshStandardMaterial({ map: tex.wallColor, bumpMap: tex.wallColor, bumpScale: .24, roughness: .78, metalness: .25, envMapIntensity: .71 }),
+  rib: new THREE.MeshStandardMaterial({ color: 0x344660, roughness: .46, metalness: .68, envMapIntensity: .88 }),
+  strip: new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffbd79).multiplyScalar(.67) }),
+  stripCool: new THREE.MeshBasicMaterial({ color: new THREE.Color(0x87d8ff).multiplyScalar(.58) }),
+  floor: new THREE.MeshStandardMaterial({ map: tex.floorColor, roughnessMap: tex.floorRough, roughness: 1.0, metalness: 0.0, envMapIntensity: 0.15 }),
+  chrome: new THREE.MeshStandardMaterial({color:0x86bcea,roughness:.33,metalness:.64,envMapIntensity:1.1}),
+  gold: new THREE.MeshStandardMaterial({color:0xffba58,roughness:.35,metalness:.61,envMapIntensity:1.13}),
+  copper: new THREE.MeshStandardMaterial({color:0xec8857,roughness:.43,metalness:.5,envMapIntensity:1.1}),
+  lacquerRed: new THREE.MeshPhysicalMaterial({color:0xd94a43,roughness:.46,metalness:.14,clearcoat:.42,clearcoatRoughness:.32}),
+  lacquerTeal: new THREE.MeshPhysicalMaterial({color:0x1ab6a8,roughness:.42,metalness:.16,clearcoat:.45,clearcoatRoughness:.33}),
+  pearl: new THREE.MeshPhysicalMaterial({color:0xe1dbcc,roughness:.38,sheen:.42,iridescence:.26,iridescenceIOR:1.5,clearcoat:.23,clearcoatRoughness:.36}),
+  obsidian: new THREE.MeshStandardMaterial({color:0x7768bb,roughness:.39,metalness:.45,flatShading:true}),
+};
+if (LITE) mats.floor.envMapIntensity=.5;
+
+// Soft spill along the gallery walls. Tied to the panel spacing rather
+// than the camera, so the lighting stays put as the viewer moves.
+mats.wall.onBeforeCompile = shader => {
+  shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',`
+    #include <emissivemap_fragment>
+    vec3 axis=abs(normalize(vNormal));
+    float coord=mix(vMapUv.x,vMapUv.y,axis.y);
+    float d=abs(fract(coord+.5)-.5);
+    float bounce=.16+.84*exp(-7.*d);
+    vec3 spill=mix(vec3(.078,.036,.013),vec3(.017,.06,.122),smoothstep(.1,.86,axis.y));
+    totalEmissiveRadiance+=spill*bounce;
+  `);
+};
+
+// Floor reflection. The mirror image is rendered from the eye reflected below
+// the floor, looking through the screen rectangle reflected below the floor.
+// That makes the lookup trivial: a floor fragment at screen position (u, v)
+// finds its reflection at (u, 1 - v) in the mirror buffer. Mip level tracks
+// roughness for a cheap glossy blur; Schlick Fresnel makes it strengthen
+// toward grazing angles, which is where a floor in a shadow box always is.
+mats.floor.onBeforeCompile = (shader) => {
+  shader.uniforms.tMirror = { value: mirrorRT.texture };
+  shader.uniforms.uMainRes = uMainRes;
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', '#include <common>\nuniform sampler2D tMirror;\nuniform vec2 uMainRes;')
+    .replace('#include <emissivemap_fragment>', /* glsl */`#include <emissivemap_fragment>
+      {
+        vec2 muv = gl_FragCoord.xy / uMainRes; muv.y = 1.0 - muv.y;
+        float ndv = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
+        float fres = 0.08 + .44 * pow(1.0 - ndv, 4.0);
+        vec3 refl = textureLod(tMirror, muv, roughnessFactor * 9.0).rgb;
+        totalEmissiveRadiance += min(refl, vec3(.92)) * fres * (1.0 - 0.55 * roughnessFactor);
+      }`);
+};
+
+// ---------------------------------------------------------------------------
+// The room: a ribbed gallery whose mouth is exactly your screen
+// ---------------------------------------------------------------------------
+// Everything is in metres. Walls, floor and ceiling start at the physical
+// screen edges (z = 0) and run back to an open end that frames the vista.
+// Ribs at regular depth are deliberate: evenly spaced occluders are the
+// strongest parallax cue there is.
+const dims = { hw: 0.3, hh: 0.17, D: 0.75, sc: 1, ox: 0, oy: 0 };
+const dyn = { floaters: [], planet: null, dust: null, floor: null };
+let world = null;
+
+const G = {
+  box: new THREE.BoxGeometry(1, 1, 1),
+  sphere: new THREE.SphereGeometry(1, 48, 32),
+  icosa: new THREE.IcosahedronGeometry(1, 0),
+  dodeca: new THREE.DodecahedronGeometry(1, 0),
+  rbox: new RoundedBoxGeometry(1.6, 1.6, 1.6, 4, 0.22),
+};
+for (const k in G) G[k].userData.shared = true;
+const goldFacet = mats.gold.clone(); goldFacet.flatShading = true;
+const copperFacet = mats.copper.clone(); copperFacet.flatShading = true;
+const orbMat = new THREE.MeshStandardMaterial({color:0xffce99, roughness:.4, metalness:.26, emissive:0xfb8841, emissiveIntensity:.21});
+const FLOATER_KINDS = [
+  [G.sphere, mats.chrome], [G.icosa, goldFacet], [G.rbox, mats.lacquerRed], [G.sphere, mats.pearl],
+  [G.dodeca, copperFacet], [G.icosa, mats.obsidian], [G.rbox, mats.lacquerTeal], [G.sphere, mats.gold],
+];
+
+function plane(w, h, ru, rv) {
+  const g = new THREE.PlaneGeometry(w, h);
+  const uv = g.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * ru, uv.getY(i) * rv);
+  return g;
+}
+
+// A tilted gas giant in the far bay. The globe and rings share coordinates in
+// planet radii, so the equator, cast shadows and shadow in the rings line up,
+// including in the reflection camera and as the viewer looks around the globe.
+const orbitalShader = /* glsl */`
+  varying vec3 localP, eyeDir, normalV;
+  const vec3 sun = normalize(vec3(-.71,.53,.42));
+  float belt(float x,float a,float b,float edge) {
+    return smoothstep(a-edge,a+edge,x)*(1.-smoothstep(b-edge,b+edge,x));
+  }
+  float bands(float r,float w) {
+    return .32*belt(r,1.18,1.38,w) + .87*belt(r,1.39,1.72,w)
+        + .72*belt(r,1.775,1.97,w) + .55*belt(r,2.,2.04,w) + .45*belt(r,2.12,2.137,w);
+  }
+`;
+const orbitVertex = /* glsl */`
+  varying vec3 localP, eyeDir, normalV;
+  void main(){
+    localP=position;
+    vec4 mv=modelViewMatrix*vec4(position,1.);
+    eyeDir=-mv.xyz;
+    normalV=normalMatrix*normal;
+    gl_Position=projectionMatrix*mv;
+  }
+`;
+const globeMaterial = new THREE.ShaderMaterial({
+  uniforms:{uTime}, vertexShader:orbitVertex,
+  fragmentShader: /* glsl */`
+    ${GLSL_SKY}
+    ${orbitalShader}
+    uniform float uTime;
+    void main() {
+      vec3 p=normalize(localP);
+      float t=uTime*.026;
+      vec2 q=vec2(p.x*cos(t)-p.z*sin(t),p.x*sin(t)+p.z*cos(t));
+      vec2 wind=q*3.2+vec2(p.y*24.+t,p.y*14.-t);
+      float weather=fbm(wind+fbm(wind*.86)*1.35);
+      float y=p.y+.069*(weather-.5)+.013*sin(q.x*5.+p.y*14.);
+      float lanes=fbm(vec2(y*13.,.8+weather*.2));
+      float filament=vnoise(vec2(y*88.,weather*1.3));
+      vec3 base=mix(vec3(.009,.059,.146),vec3(.045,.45,.55),smoothstep(.19,.76,lanes));
+      base=mix(base,vec3(.38,.68,.70),smoothstep(.44,.82,lanes+.115*(filament-.5)));
+      float cream=belt(y,-.22,-.13,.018)+belt(y,.252,.28,.009)+belt(y,.52,.575,.015);
+      base=mix(base,vec3(1.,.665,.36),cream*(.38+.55*weather));
+      base*=.77+.34*filament+.18*weather;
+      float lit=dot(p,sun);
+      float facing=max(0.,dot(normalize(normalV),normalize(eyeDir)));
+      float rim=pow(1.-facing,3.);
+      vec3 day=base*vec3(1.14,1.06,1.)*smoothstep(-.23,1.,lit);
+      float radius=length(p.xz-sun.xz*p.y/sun.y);
+      day*=1.-.77*bands(radius,.034)*smoothstep(.0,.06,-p.y);
+      vec3 night=vec3(.008,.019,.052)+base*vec3(.024,.065,.14);
+      vec3 air=mix(vec3(.05,.22,.55),vec3(.42,.96,1.15),smoothstep(-.42,.35,lit));
+      gl_FragColor=vec4(day+night+rim*air*.9,1.);
+    }
+  `
+});
+const ringsMaterial = new THREE.ShaderMaterial({
+  transparent:true, depthWrite:false, side:THREE.DoubleSide, forceSinglePass:true,
+  vertexShader:orbitVertex,
+  fragmentShader: /* glsl */`
+    ${orbitalShader}
+    void main(){
+      vec3 p=localP;
+      float r=length(p);
+      float w=max(.004,fwidth(r)*.51);
+      float opacity=bands(r,w);
+      if(opacity<.003) discard;
+      float grooves=.5+.26*sin(136.*r)+.18*sin(76.*r+1.)+.06*cos(203.*r);
+      vec3 tint=mix(vec3(.41,.22,.105),vec3(1.03,.74,.38),smoothstep(1.2,1.66,r));
+      tint=mix(tint,vec3(.79,.68,.53),smoothstep(1.78,2.03,r));
+      float side=dot(p,sun), shade=length(p-min(0.,side)*sun);
+      vec3 light=mix(vec3(.055,.083,.13),vec3(1.),smoothstep(.91,1.05,shade));
+      gl_FragColor=vec4(tint*light*(.72+.4*grooves),opacity*(.72+.32*grooves));
+    }
+  `
+});
+function buildPlanet(parent,sc,hh,D) {
+  const planet=new THREE.Group();
+  planet.name='Meridian';
+  planet.position.set(0,0,-.762*D);
+  planet.rotation.order='ZXY';
+  planet.rotation.set(.335,0,.348);
+  planet.scale.setScalar(Math.min(.074*sc,hh*.52));
+  const orb=new THREE.Mesh(new THREE.SphereGeometry(1,80,48),globeMaterial);
+  const disc=new THREE.RingGeometry(1.15,2.16,192);
+  disc.rotateX(-Math.PI/2);
+  const rings=new THREE.Mesh(disc,ringsMaterial);
+  orb.name='Atmosphere'; rings.name='Equatorial rings';
+  planet.add(orb,rings); parent.add(planet);
+  dyn.planet=planet;
+}
+
+function buildWorld() {
+  if (world) {
+    scene.remove(world);
+    world.traverse((o) => { if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); if (o.isLight && o.shadow) o.shadow.dispose?.(); });
+  }
+  world = new THREE.Group(); scene.add(world);
+  dyn.floaters.length = 0;
+
+  const { hw, hh } = dims, W = hw * 2, H = hh * 2;
+  const sc = dims.sc = W / 0.6;                 // everything authored for a 600 mm wide window
+  const D = dims.D = W * 1.25;
+  const N = 5, rnd = mulberry32(1234);
+  const put = (geo, mat, x, y, z, sx = 1, sy = sx, sz = sx) => {
+    const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); world.add(m); return m;
+  };
+
+  // Shell
+  const floor = put(plane(W, D, W / (0.3 * sc), D / (0.3 * sc)), mats.floor, 0, -hh, -D / 2);
+  floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; dyn.floor = floor;
+  const ceil = put(plane(W, D, Math.max(1, Math.round(W / (D / N))), N), mats.wall, 0, hh, -D / 2);
+  ceil.rotation.x = Math.PI / 2;
+  const wl = put(plane(D, H, N, 2), mats.wall, -hw, 0, -D / 2); wl.rotation.y = Math.PI / 2; wl.receiveShadow = true;
+  const wr = put(plane(D, H, N, 2), mats.wall, hw, 0, -D / 2); wr.rotation.y = -Math.PI / 2; wr.receiveShadow = true;
+
+  // Two low returns in the front plane. Their tops cut only the lower
+  // portion of the neighbouring objects and reveal different edges as you lean.
+  const walls=new THREE.Group();walls.name='Front parapets';world.add(walls);dyn.sideWalls=walls;
+  for(const side of [-1,1]){
+    const lip=side<0?.758:.701, inner=hw*lip, width=hw-inner+.003*sc;
+    const top=-(side<0?.271:.216)*hh, height=hh+top, x=side*(inner+width/2);
+    function part(name,mat,px,py,pz,w,h,d,r=0){
+      const m=r?new THREE.Mesh(new RoundedBoxGeometry(w,h,d,3,r),mat):new THREE.Mesh(G.box,mat);
+      if(!r)m.scale.set(w,h,d);
+      m.name=name;m.position.set(px,py,pz);m.receiveShadow=true;walls.add(m);
+    }
+    part('Return',mats.rib,x,top-height/2,-.014*sc,width,height,.026*sc,.003*sc);
+    part('Panel',mats.wall,x,top-height*.56,-.0008*sc,width-.010*sc,height*.79,.002*sc,.0009*sc);
+    part('Cap',mats.rib,x,top-.002*sc,-.014*sc,width+.002*sc,.006*sc,.032*sc,.0016*sc);
+    part('Amber inlay',mats.strip,x,top-.008*sc,.0004*sc,width-.010*sc,.00125*sc,.001*sc);
+    part('Seam',mats.rib,side*(inner+.007*sc),top-height*.55,.0006*sc,.003*sc,height*.785,.002*sc);
+  }
+
+  // Ribs + light strips
+  const rw = 0.014 * sc, rt = 0.019 * sc, sw = 0.00155 * sc;
+  const pillar=new RoundedBoxGeometry(rw,H,rt,2,.0019*sc);
+  const header=new RoundedBoxGeometry(W,rw,rt,2,.002*sc);
+  for (let i = 1; i <= N; i++) {
+    const z = -D * i / N, last = i === N, strip = (last || i===3) ? mats.stripCool : mats.strip;
+    for (const side of [-1,1]) put(pillar,mats.rib,side*(hw-rw/2),0,z);
+    put(header,mats.rib,0,hh-rw/2,z);
+
+    const sh = H - 2 * rw - .043 * sc;
+    put(G.box, strip, -hw + rw + sw / 2, 0, z, sw, sh, sw * 2);
+    put(G.box, strip, hw - rw - sw / 2, 0, z, sw, sh, sw * 2);
+    // Inset pairs mark distance while leaving the centre of the ceiling dark.
+    const rail=last?.42:.144;
+    for (const sign of [-1,1]) {
+      put(G.box,strip,sign*W*(.45-rail/2),hh-rw-sw/2,z,W*rail,sw,sw*1.4);
+      put(G.box,mats.rib,sign*(hw-rw-.009*sc),-hh+.0015*sc,z,.046*sc,.003*sc,rt);
+    }
+  }
+
+  // Lights. Image-based lighting does the ambient work; these add direction,
+  // shadows, and warm pools along the gallery.
+  // Intensities scale with sc^2: distances scale with the window, and
+  // irradiance falls with distance squared, so this keeps exposure constant
+  // whether the window is a 13" laptop or a 55" TV.
+  const key = new THREE.SpotLight(0xffead3, 1.68 * sc * sc, 0, .62, .7, 2);
+
+  key.position.set(-0.32 * sc, 0.58 * sc, 0.55 * sc);
+  key.target.position.set(0.02 * sc, -hh, -D * 0.42);
+  key.castShadow = true;
+  key.shadow.mapSize.set(2048, 2048);
+  key.shadow.camera.near = 0.25 * sc; key.shadow.camera.far = 3.2 * sc;
+  key.shadow.bias = -0.0004; key.shadow.normalBias = 0.0015 * sc;
+  world.add(key, key.target);
+  world.add(new THREE.HemisphereLight(0xbfd9ff,0x63799f,.78));
+  const soft = new THREE.PointLight(0xffa569,.033*sc*sc,.74*sc,2);
+  soft.position.set(-hw*.45,hh*.4,-D*.38);
+  world.add(soft);
+  const rim = new THREE.DirectionalLight(0x86caff,1.22);
+  rim.position.set(1,.62,-1.4);
+  world.add(rim);
+  buildPlanet(world,sc,hh,D);
+
+  // Projected home coordinates at a neutral viewing distance. Stagger depth
+  // independently so the parallax is obvious but all 18 targets start visible.
+  const homes=[
+    [-.405,.31,.35,.020], [.416,-.286,.39,.024], [-.665,.146,.055,.0235],
+    [.605,.235,.145,.023], [-.53,-.34,.235,.023], [-.245,.445,.475,.011],
+    [.708,-.184,.123,.027], [.269,.395,.355,.022], [.493,.020,.32,.017],
+    [-.528,.47,.265,.017], [.428,.467,.215,.018], [.24,-.496,.48,.011],
+    [.105,.622,.19,.016], [-.32,-.395,.455,.026], [-.154,-.592,.22,.020],
+    [-.746,-.27,.108,.0245], [.563,-.496,.185,.019], [-.43,-.094,.265,.012]
+  ];
+  for (let i=0;i<homes.length;i++) {
+    const [ux,uy,range,size]=homes[i], k=1+range/.6;
+    const r=Math.min(size*sc,hh*.16), z=-range*sc;
+    const x=ux*(hw-r*.08)*k, y=uy*Math.max(.01,hh-r*.25)*k;
+    const orb=i%6===5;
+
+    const [geo, mat] = orb ? [G.sphere, orbMat] : FLOATER_KINDS[i % FLOATER_KINDS.length];
+    const m = put(geo, mat, x, y, z, r);
+    m.castShadow = !orb;
+    m.rotation.set(rnd() * 6.283, rnd() * 6.283, rnd() * 6.283);
+    // Each floater is a small rigid ball as far as the physics goes: position, velocity, spin, a collision
+    // radius that hugs its shape, and a mass that goes with its volume (an orb is a feather, the red cube is not).
+    const rad = r * (geo === G.rbox ? 1.05 : geo === G.sphere ? 1.0 : 0.93);
+    dyn.floaters.push({ m, r: rad, mass: Math.pow(rad / (0.02 * sc), 3), home: new THREE.Vector3(x, y, z),
+      p: new THREE.Vector3(x, y, z), v: new THREE.Vector3(), a: new THREE.Vector3(),
+      w: new THREE.Vector3((rnd() - 0.5) * 0.5, (rnd() - 0.5) * 0.5, (rnd() - 0.5) * 0.2),
+      phase: rnd() * 6.283, rate: 0.35 + rnd() * 0.5, lift: (0.0008 + rnd() * 0.0012) * sc, held: false });
+  }
+  clearHandTargets();
+
+  // Dust motes through the whole volume, including just in front of the glass.
+  const M = 175, pos = new Float32Array(M * 3), seed = new Float32Array(M);
+  for (let i = 0; i < M; i++) {
+    pos.set([(rnd() * 2 - 1) * hw * 0.98, (rnd() * 2 - 1) * hh * 0.98, 0.10 * sc - rnd() * (D + 0.10 * sc)], i * 3);
+    seed[i] = rnd();
+  }
+  const dg = new THREE.BufferGeometry();
+  dg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  dg.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1));
+  const dust = new THREE.Points(dg, dustMat);
+  dust.frustumCulled = false; world.add(dust); dyn.dust = dust;
+  dustMat.uniforms.uScale.value = sc;
+}
+
+const dustMat = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  uniforms: { uTime, uViewH, uScale: { value: 1 } },
+  vertexShader: /* glsl */`
+    attribute float aSeed; uniform float uTime, uViewH, uScale; varying float vA;
+    void main(){
+      vec3 p = position;
+      p.x += sin(uTime * 0.11 + aSeed * 41.0) * 0.012 * uScale;
+      p.y += sin(uTime * 0.17 + aSeed * 23.0) * 0.010 * uScale;
+      p.z += cos(uTime * 0.07 + aSeed * 67.0) * 0.012 * uScale;
+      vec4 mv = modelViewMatrix * vec4(p, 1.0);
+      gl_Position = projectionMatrix * mv;
+      float diam = (0.0008 + 0.0016 * fract(aSeed * 7.31)) * uScale;        // metres
+      float px = diam * projectionMatrix[1][1] * uViewH * 0.5 / max(0.02, -mv.z);
+      gl_PointSize = max(px, 1.0);
+      vA = (0.25 + 0.75 * fract(aSeed * 3.17)) * min(1.0, px) * smoothstep(0.06, 0.2, -mv.z);
+    }`,
+  fragmentShader: /* glsl */`
+    varying float vA;
+    void main(){
+      float d = length(gl_PointCoord - 0.5);
+      float a = smoothstep(0.5, 0.05, d) * vA;
+      gl_FragColor = vec4(vec3(.86,.94,1.) * a * .24, a);
+    }`,
+});
+
+function computeViewport() {
+  const mmPerPx = Math.max(100, settings.screenW) / (screen.width || window.innerWidth || 1920);
+  // A tab that loads in the background can report a 0x0 viewport; never let
+  // that reach the projection maths.
+  dims.hw = Math.max(0.02, window.innerWidth * mmPerPx / 2000);
+  dims.hh = Math.max(0.02, window.innerHeight * mmPerPx / 2000);
+  // Where the viewport centre sits relative to the monitor centre. In
+  // fullscreen this is zero; windowed, it keeps the geometry honest.
+  const cx = (window.screenX - (screen.availLeft ?? 0)) + (window.outerWidth - window.innerWidth) / 2 + window.innerWidth / 2 - screen.width / 2;
+  const cy = (window.screenY - (screen.availTop ?? 0)) + (window.outerHeight - window.innerHeight) + window.innerHeight / 2 - screen.height / 2;
+  const sane = Math.abs(cx) < screen.width && Math.abs(cy) < screen.height && window.outerWidth >= window.innerWidth;
+  dims.ox = sane ? cx * mmPerPx / 1000 : 0;
+  dims.oy = sane ? -cy * mmPerPx / 1000 : 0;
+}
+
+let rebuildTimer = 0;
+function scheduleRebuild() {
+  clearTimeout(rebuildTimer);
+  rebuildTimer = setTimeout(() => { computeViewport(); applySize(); buildWorld(); }, 120);
+}
+
+// ---------------------------------------------------------------------------
+// Off-axis (head-coupled) projection
+// ---------------------------------------------------------------------------
+// The screen is a window at z = 0. The frustum's four side planes pass through
+// the eye and the window's edges, so what you see is what you would see through
+// a real opening of that size. The same function, given a different window
+// rectangle, renders the floor's mirror image.
+function setOffAxis(cam, ex, ey, ez, l, r, b, t) {
+  const k = NEAR / ez;
+  cam.projectionMatrix.makePerspective((l - ex) * k, (r - ex) * k, (t - ey) * k, (b - ey) * k, NEAR, FAR);
+  cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+  cam.position.set(ex, ey, ez);
+  cam.quaternion.identity();
+  cam.updateMatrixWorld(true);
+}
+
+// ---------------------------------------------------------------------------
+// Head tracking: filter, predict, then render at display rate
+// ---------------------------------------------------------------------------
+// A webcam delivers ~30 samples a second, each already tens of milliseconds
+// old. The old version smoothed those with a fixed per-frame lerp, which adds
+// lag in proportion to how much jitter it hides. Here:
+//   1. One Euro filter: heavy smoothing when you are still, almost none when
+//      you move. Kills jitter without the swimmy feel.
+//   2. Velocity extrapolation: each frame renders where your head is now,
+//      not where the camera last saw it.
+//   3. Detection runs once per fresh camera frame (requestVideoFrameCallback),
+//      never on a timer that can miss or double up.
+class OneEuro {
+  constructor(minCutoff, beta, dCutoff = 1.5) { this.minCutoff = minCutoff; this.beta = beta; this.dCutoff = dCutoff; this.t = null; this.x = 0; this.dx = 0; }
+  static alpha(dt, cutoff) { return 1 / (1 + 1 / (2 * Math.PI * cutoff * dt)); }
+  reset() { this.t = null; }
+  filter(x, t) {
+    if (this.t === null) { this.t = t; this.x = x; this.dx = 0; return x; }
+    const dt = Math.max(1e-3, t - this.t); this.t = t;
+    const dx = (x - this.x) / dt;
+    this.dx += OneEuro.alpha(dt, this.dCutoff) * (dx - this.dx);
+    this.x += OneEuro.alpha(dt, this.minCutoff + this.beta * Math.abs(this.dx)) * (x - this.x);
+    return this.x;
+  }
+}
+
+const eye = { x: 0, y: 0, z: 0.6 };              // rendered eye, metres, relative to viewport centre
+const track = {
+  mode: 'idle',                                   // 'idle' | 'mouse' | 'face'
+  running: false, locked: false, lastSeen: -1e9, tSample: 0,
+  fx: new OneEuro(1.3, 45), fy: new OneEuro(1.3, 45), fz: new OneEuro(0.6, 16),
+  pos: { x: 0, y: 0, z: 0.6 }, vel: { x: 0, y: 0, z: 0 },
+  bias: { x: 0, y: 0 },
+  mouse: { x: 0.5, y: 0.5, z: 0.6 },
+};
+const stats = { fps: 0, ms: 0, hz: 0, camHz: 0, inferMs: 0, samples: 0, frames: 0, hzT: performance.now(), delegate: '-' };
+
+// Chair motion should change perspective without moving the horizon. A tilted
+// webcam mixes depth into its vertical coordinate, and a single slope learned
+// on the first lean becomes inaccurate as the detected face changes size.
+// Anchor height for each run of mostly fore/aft motion. At rest we keep the
+// full change in vertical position relative to that new depth.
+let level=null;
+function resetLevel(){
+  level=null;track.fy.reset();track.vel.y=0;
+  track.bias.y=0;
+}
+function depthBias(z){
+  return level?level.offset+level.slope*(z-level.refZ):0;
+}
+function levelY(y,z,time,restarting){
+  if(settings.heightMode==='free')return y;
+  const scale=settings.scale;
+  if(!level || !track.locked){
+    level={center:y,z,y,base:y,offset:0,slope:0,refZ:z,
+      anchorZ:z,anchorY:y,marked:time,moving:false};
+  }
+  const s=level;
+  track.bias.y=s.center-dims.oy;
+  if(settings.heightMode==='fixed')return s.center;
+  let dz=z-s.z,dy=y-s.y;
+  const distance=Math.abs(dz);
+  const depthRun=distance>.011*scale && Math.abs(dy)<.81*distance+.008*scale;
+  if(!s.moving && depthRun){
+    s.moving=true;s.anchorZ=z;s.anchorY=y;s.marked=time;
+  }
+  if(s.moving){
+    const localY=y-s.anchorY,localZ=z-s.anchorZ;
+    const vertical=Math.abs(localY)>.010*scale+Math.abs(localZ)*.86;
+    if(Math.abs(localZ)>.009*scale && !vertical){
+      s.anchorZ=z;s.anchorY=y;s.marked=time;
+    }
+    if(distance>.065*scale && !vertical && !restarting){
+      // Only the sightline hand projection needs the local camera slope.
+      s.slope+=.12*(clamp(dy/dz,-.72,.72)-s.slope);
+    }
+    if(vertical || time-s.marked>165){
+      s.z=vertical?s.anchorZ:z;
+      s.y=vertical?s.anchorY:y;
+      s.moving=false;
+      dz=z-s.z;dy=y-s.y;
+    }
+  }
+  let result=s.base;
+  if(!s.moving){
+    const lift=dy-s.slope*dz;
+    result+=lift;
+    if(Math.abs(lift)>.009*scale){
+      s.base=result;s.z=z;s.y=y;
+    }
+  }
+  s.refZ=z;s.offset=y-result;
+  return result;
+}
+
+// A face can disappear for a frame, or briefly be fit to a palm at a much
+// shorter range. Validate the measurement BEFORE levelling, filtering and
+// prediction. Hold the actual rendered eye, including its last bit of lead.
+// Two side-by-side cameras at the same height. The outer & inner corners of
+// each eye are more stable than pupil centres when gaze changes. Undo the
+// display mirror only once, when returning world X to the renderer.
+const stereoMath=(()=>{
+  const deg=Math.PI/180, focal=1.25;  // approximate focal length in image heights
+  const mean=a=>a.reduce((n,x)=>n+x,0)/a.length;
+  function observe(points,w,h){
+    if(!points||!(w>0&&h>0))return null;
+    const rays=[];
+    for(const i of [33,133,362,263]){
+      const pt=points[i];
+      if(!pt||!(pt.x>.005&&pt.x<.995&&pt.y>.005&&pt.y<.995))return null;
+      rays.push([(pt.x-.5)*w/h/focal,(.5-pt.y)/focal]);
+    }
+    return describe(rays);
+  }
+  function describe(rays){
+    const x=mean(rays.map(p=>p[0])),y=mean(rays.map(p=>p[1]));
+    const dx=(rays[2][0]+rays[3][0]-rays[0][0]-rays[1][0])/2;
+    const dy=(rays[2][1]+rays[3][1]-rays[0][1]-rays[1][1])/2;
+    const span=Math.hypot(dx,dy);
+    if(!(span>.016&&span<.40))return null;
+    return {rays,x,y,span,roll:Math.atan2(dy,dx)};
+  }
+  function rectify(observation,angle,zoom){
+    const c=Math.cos(angle),s=Math.sin(angle);
+    return describe(observation.rays.map(([x,y])=>{
+      const forward=-s*x+c*zoom;
+      return [(x*c+s*zoom)/forward,y/forward];
+    }));
+  }
+  function intersect(c,pair){
+    if(!pair?.[0]||!pair[1])return null;
+    const a=rectify(pair[0],c.order*c.angle*deg,c.focus/Math.sqrt(c.zoom));
+    const b=rectify(pair[1],-c.order*c.angle*deg,c.focus*Math.sqrt(c.zoom));
+    if(!a||!b||Math.abs(a.roll-b.roll)>.22)return null;
+    const disparity=c.order*(a.x-b.x);
+    if(!(disparity>.012))return null;
+    const z=c.baseline/disparity;
+    if(!(z>.155&&z<3))return null;
+    const width=(a.span+b.span)*z/2;
+    const residual=a.y-b.y;
+    const spread=Math.max(...a.rays.map(([x],i)=>Math.abs(c.order*(x-b.rays[i][0])-disparity)));
+    if(spread>.027+.15*disparity)return null;
+    return {x:-(a.x+b.x)*z/2, y:(a.y+b.y)*z/2, z,width,residual};
+  }
+  function fit(near,far,mm,range=0){
+    if(!(mm>=40&&mm<=450)||!near?.[0]||!near[1]||!far?.[0]||!far[1])return null;
+    const ratio=pair=>pair[1].span/pair[0].span;
+    const zoom=Math.sqrt(ratio(near)*ratio(far));
+    if(!(zoom>.77&&zoom<1.30)||Math.abs(ratio(near)-ratio(far))>.105)return null;
+    if(near[0].span/far[0].span<1.14||near[1].span/far[1].span<1.14)return null;
+    const delta=(near[0].x-near[1].x/zoom)-(far[0].x-far[1].x/zoom);
+    if(Math.abs(delta)<.017)return null;
+    const c={baseline:mm/1000,zoom,order:Math.sign(delta),focus:1};
+    // Fit a small symmetric toe-in using the invariant physical inter-eye
+    // distance across the two stops. 1.5° is a weak prior, not a fixed pose.
+    let best=null,cost=Infinity;
+    for(let i=-80;i<=240;i++){
+      c.angle=i/40;
+      const a=intersect(c,near),b=intersect(c,far);
+      if(!a||!b||b.z-a.z<.105||Math.abs(a.residual-b.residual)>.025)continue;
+      const error=Math.abs(Math.log(a.width/b.width))+.00045*Math.abs(1.5-c.angle);
+      if(error<cost){cost=error;best={...c,a,b}}
+    }
+    if(!best || cost>.05)return null;
+    let {a,b,angle}=best;
+    // The baseline fixes transverse scale. A measured near range, if given,
+    // additionally resolves uncertainty in the webcams' common focal length.
+    if(range!==0){
+      const depth=Math.sqrt((range/1000)**2-a.x*a.x-a.y*a.y);
+      c.focus=depth/a.z;
+      if(!(range>200 && range<2200 && c.focus>.63 && c.focus<1.64))return null;
+      c.angle=angle=Math.atan(Math.tan(angle*deg)/c.focus)/deg;
+      a=intersect(c,near);b=intersect(c,far);
+      if(!a||!b)return null;
+    }
+    const pitch=Math.atan2(b.y-a.y,b.z-a.z);
+    const yaw=Math.atan2(b.x-a.x,Math.hypot(b.z-a.z,b.y-a.y));
+    const width=(a.width+b.width)/2;
+    if(Math.abs(pitch)>.79||Math.abs(yaw)>.55||width<.032||width>.096||Math.abs(a.residual)>.20)return null;
+    // Retain the rig calibration only. Images and landmark arrays stay in RAM.
+    return {...c,angle,pitch,yaw,width,residual:(a.residual+b.residual)/2,
+      x0:a.x,y0:a.y,z0:a.z};
+  }
+  function solve(c,pair){
+    if(!c)return null;
+    const pt=intersect(c,pair);
+    if(!pt||Math.abs(pt.residual-c.residual)>.026||Math.abs(pt.width/c.width-1)>.235)return null;
+    const cp=Math.cos(c.pitch),sp=Math.sin(c.pitch),ca=Math.cos(c.yaw),sa=Math.sin(c.yaw);
+    const dx=pt.x-c.x0,dy=pt.y-c.y0,dz=pt.z-c.z0;
+    const depth=cp*dz+sp*dy;
+    // Signed distance from the calibrated level line survives a simultaneous
+    // duck and roll. No lock or classification of which motion "won".
+    const y=cp*dy-sp*dz,x=ca*dx-sa*depth;
+    const z=ca*(cp*pt.z+sp*pt.y)+sa*pt.x;
+    return [x,y,z].every(Number.isFinite)&&z>.17&&z<2.65?{x,y,z}:null;
+  }
+  const skew=(a,b)=>Number.isFinite(a.time)&&Number.isFinite(b.time)?
+      a.time-b.time:a.present-b.present;
+  function compatible(a,b,previous){
+    const dt=skew(a,b);
+    if(Math.abs(dt)<=24)return true;
+    const index=dt>0?0:1,prev=previous?.[index];
+    if(!prev||Math.abs(dt)>54)return false;
+    const span=skew(index?b:a,prev);
+    return span>=Math.abs(dt)&&span<=134;
+  }
+  function align(frames,previous){
+    // A side-step between unsynchronised exposures can masquerade as depth.
+    // Interpolate the newer observation back to the older one's timestamp
+    // only when that time lies between two good samples of the same stream.
+    const [a,b]=frames,out=[a.view,b.view],dt=skew(a,b);
+    const index=dt>0?0:1,now=frames[index],last=previous?.[index];
+    if(last && Math.abs(dt)>1){
+      const span=skew(now,last);
+      if(span>=Math.abs(dt) && span<=134){
+        const k=Math.abs(dt)/span;
+        out[index]=describe(now.view.rays.map((p,j)=>p.map((v,l)=>v+k*(last.view.rays[j][l]-v))));
+      }
+    }
+    return out;
+  }
+  return {observe,describe,fit,solve,skew,compatible,align};
+})();
+
+const recovery=track.recovery={
+  phase:'follow', raw:null, area:null, candidate:null, from:{x:0,y:0,z:.6},
+  elapsed:0, duration:0, quietUntil:0, interval:33
+};
+function resetRecovery(){
+  Object.assign(recovery,{phase:'follow',raw:null,area:null,candidate:null,initial:null,
+    elapsed:0,duration:0,quietUntil:0,interval:33});
+}
+function faceArea(points){
+  if(!points?.length) return null;
+  let l=1,r=0,t=1,b=0;
+  for(const pt of points){
+    l=Math.min(l,pt.x);r=Math.max(r,pt.x);
+    t=Math.min(t,pt.y);b=Math.max(b,pt.y);
+  }
+  if(!(r>l && b>t)) return null;
+  return {x:(l+r)*.5,y:(t+b)*.5,w:r-l,h:b-t};
+}
+function palmOverFace(now,area){
+  if(!area || (sideCam.active && !sampling())) return false;
+  for(const h of hands.list.values()){
+    if(!h.idUV || now-h.seen>105)continue;
+    const x=(h.idUV.x-area.x)/(area.w*.30+h.width*.36);
+    const y=(h.idUV.y-area.y)/(area.h*.24+h.height*.36);
+    if(x*x+y*y<=1) return true;
+  }
+  return false;
+}
+function onFaceMiss(now){
+  recovery.initial=null;
+  if(!track.locked||track.mode!=='face')return;
+  if(recovery.phase!=='hold'){
+    Object.assign(recovery.from,eye);
+    recovery.phase='hold';
+    recovery.elapsed=0;
+    Object.assign(track.vel,{x:0,y:0,z:0});
+  }
+  recovery.candidate=null;
+}
+function staleAfter(){
+  // A missing *pair* can just be a dropped exposure. Explicit loss of
+  // either face still freezes the room immediately in stereoFrame().
+  return Math.max(bino.phase==='live'?245:130,3.1*recovery.interval);
+}
+function faceGuarded(now){
+  return bino.phase==='near' || bino.phase==='far' || track.mode==='face' && track.locked &&
+    (recovery.phase!=='follow' || now<recovery.quietUntil);
+}
+function onFaceSample(x,y,z,tMs,points,settledInterval=0){
+  if(![x,y,z,tMs].every(Number.isFinite)||z<=0) {onFaceMiss(tMs);return;}
+  if(track.mode!=='face') {filterFace(x,y,z,tMs,false);return;}
+  const g=recovery;
+  const area=faceArea(points);
+  const gap=tMs-track.lastSeen;
+  const jump=(p)=>Math.hypot(x-p.x,y-p.y,(z-p.z)*.72);
+  if(!track.locked){
+    // The face model occasionally identifies a moving fist as a face for
+    // a single frame. Require a short, uninterrupted run before first lock.
+    if(track.running && area && !settledInterval){
+      if(palmOverFace(tMs,area)){g.initial=null;return;}
+      const c=g.initial;
+      if(!c || tMs-c.t>245 || jump(c)>(.022+.0012*Math.min(70,tMs-c.t))*settings.scale){
+        g.initial={x,y,z,start:tMs,t:tMs,count:1};return;
+      }
+      if(tMs<=c.t)return;
+      Object.assign(c,{x,y,z,t:tMs});c.count++;
+      if(c.count<3 || tMs-c.start<32)return;
+    }
+    resetRecovery();
+  }
+  if(g.raw && tMs<=g.raw.t) return;
+  if(track.locked && (palmOverFace(tMs,area)||((!area||g.phase!=='hold') && palmOverFace(tMs,g.area)))){
+    onFaceMiss(tMs);return;
+  }
+  // The image width of a face scales inversely with its range. When one
+  // cheek is hidden the fitted bounding box can swell long before detection
+  // fails. Look for a size mismatch or one edge expanding while the
+  // opposite cheek stays fixed and measured distance suddenly drops.
+  const oneSided=area && g.area && g.raw && z<g.raw.z-.015*settings.scale &&
+    area.w>1.055*g.area.w && Math.abs(2*Math.abs(area.x-g.area.x)-(area.w-g.area.w))<.023*g.area.w;
+  const warped=area && g.area && g.raw && Math.abs(z-g.raw.z)>.009*settings.scale &&
+    Math.abs(area.w/g.area.w-1)>.043 && (oneSided || Math.abs((area.w*z)/(g.area.w*g.raw.z)-1)>.031);
+  if(g.phase!=='hold' && g.raw && (gap>staleAfter() || warped ||
+      jump(g.raw)>(.017+.00135*Math.min(43,gap))*settings.scale)) onFaceMiss(tMs);
+  let restarting=false;
+  if(g.phase==='hold'&&!settledInterval){
+    const c=g.candidate;
+    if(!c || tMs-c.t>Math.max(220,staleAfter()) ||
+       jump(c)>(.012+.00088*Math.min(60,tMs-c.t))*settings.scale){
+      g.candidate={x,y,z,t:tMs,start:tMs,count:1};return;
+    }
+    if(tMs<=c.t) return;
+    c.count++;c.x=x;c.y=y;c.z=z;c.t=tMs;
+    if(c.count<3||tMs-c.start<32) return;
+    settledInterval=(tMs-c.start)/(c.count-1);
+  }
+  if(g.phase==='hold'){
+    g.interval=clamp(settledInterval,12,bino.phase==='live'?145:115);
+    // A fresh track starts with zero velocity. Nothing measured during loss
+    // may seed the predictor, even after a single-frame interruption.
+    for(const f of [track.fx,track.fy,track.fz]) f.reset();
+    g.phase='return';g.candidate=null;g.elapsed=0;restarting=true;
+  }
+  if(!restarting && g.raw && gap>4 && gap<180) g.interval+=.12*(gap-g.interval);
+  g.raw={x,y,z,t:tMs};g.area=area;
+  if(sideCam.align){
+    track.bias.x=x-dims.ox-(track.locked?eye.x:0);
+    sideCam.align=false;
+  }
+  filterFace(x,y,z,tMs,restarting);
+  if(restarting){
+    const distance=Math.hypot(track.pos.x-track.bias.x-dims.ox-g.from.x,
+      track.pos.y-track.bias.y-dims.oy-g.from.y,track.pos.z-g.from.z);
+    g.duration=clamp(.24+1.23*distance,.26,.64);
+  }
+}
+
+function filterFace(x,y,z,tMs,restarting){
+  if(bino.phase!=='live')y=levelY(y,z,tMs,restarting);
+
+  const t = tMs / 1000, p = track.pos, v = track.vel;
+  const dt = track.locked ? Math.max(1e-3, t - track.tSample / 1000) : 0;
+  const nx = track.fx.filter(x, t), ny = track.fy.filter(y, t), nz = track.fz.filter(z, t);
+  if (!restarting && dt > 0 && dt < 0.25) {
+    const a = OneEuro.alpha(dt, 4.0);            // velocity gets its own, faster low-pass
+    v.x += a * ((nx - p.x) / dt - v.x); v.y += a * ((ny - p.y) / dt - v.y); v.z += a * ((nz - p.z) / dt - v.z);
+  } else { v.x = v.y = v.z = 0; }
+  p.x = nx; p.y = ny; p.z = nz;
+  track.tSample = tMs; track.lastSeen = tMs; track.locked = true;
+  stats.samples++;
+}
+
+let landmarker = null;
+function detect(meta) {
+  if (!landmarker || video.readyState < 2) return;
+  const t0 = performance.now();
+  let res;
+  const stereo=sampling();
+  const input=sideCam.active&&!stereo?faceVideo:video;
+  const frameId=sideCam.active?(input.getVideoPlaybackQuality?.().totalVideoFrames || input.currentTime):null;
+  const fresh=input.readyState>=2 && (stereo||!sideCam.active||frameId!==sideCam.lastFrame);
+  if(fresh) {
+    sideCam.lastFrame=frameId;
+    try { res=(stereo?depthModel:landmarker).detectForVideo(input,t0); }
+    catch(e) {onFaceMiss(performance.now()); console.warn('detect failed',e);}
+  }
+  const t1 = performance.now();
+  stats.frames++;                                  // camera frames delivered, whether or not a face was found
+  stats.inferMs += (t1 - t0 - stats.inferMs) * 0.1;
+  if (hands.main && (stats.inferMs + hands.ms < 24 || (hands.alt = !hands.alt))) {
+    const h0 = performance.now();
+    try { onHands({ hands: packHands(hands.main.detectForVideo(video, h0)), w: video.videoWidth, h: video.videoHeight, ms: 0 }, h0); } catch (e) { console.warn('hand detect failed', e); }
+    hands.ms += (performance.now() - h0 - hands.ms) * 0.2;
+  }
+  if(!fresh || !res)return;
+  if(stereo){stereoFrame(0,res,video,meta,t0);return;}
+  const fm = res.facialTransformationMatrixes;
+  if (!fm?.length) {onFaceMiss(t1);return;}
+  // Column-major 4x4; translation (cm) in a camera-centred frame with +z toward
+  // the camera. Flip x so moving right is +x, flip z so toward the viewer is +z.
+  const m = fm[0].data, s = settings.scale * 0.01;
+  const px = -m[12] * s, py = m[13] * s - settings.camOffset / 1000, pz = -m[14] * s;
+  onFaceSample(px,py,pz,t1,res.faceLandmarks?.[0]);
+}
+
+// The optional second stream can be used alone or paired with the first
+// camera for head tracking. Hand aiming always uses the primary camera.
+// A second camera is never opened without selecting it in this session.
+const faceSource=$('faceSource'),faceVideo=$('faceVideo'),faceNote=$('faceNote');
+const sideCam={active:false,opening:false,request:0,align:false,prior:null,lastFrame:-1};
+const refreshCameras=$('refreshCameras');
+let cameraIssue='';
+function refreshFaceChoice(note=''){
+  const ready=faceSource.options.length>1, queued=!!faceSource.value;
+  reachSource.disabled=opening;
+  faceSource.disabled=opening || sideCam.opening;
+  refreshCameras.disabled=opening||sideCam.opening;
+  start.hidden=track.running;
+  stop.hidden=!track.running;
+  start.disabled=opening;
+  if(!opening)start.textContent=(queued||reachSource.value)?'Start cameras':'Start camera';
+  stop.textContent=sideCam.active||reachSource.value?'Stop cameras':'Stop camera';
+  faceNote.textContent=note || (opening?'Starting tracking…':sideCam.opening?'Opening face camera…':
+    cameraIssue?cameraIssue:
+    sideCam.active?'Second view on the left, main view on the right. Press V for previews.':
+    !ready&&!track.running?'Click Start camera above so Chrome can list your webcams.':
+    !ready?'Chrome shows one camera. Check the other connection, then click Refresh cameras.':
+    settings.aimMode==='sightline'?'Picking a second camera switches Aim to Guided.':
+    queued&&reachSource.value?'Press Start cameras, then use the saved stereo setup if available.':
+    queued?'Both cameras will open when you click Start cameras.':
+    'Pick a different camera here to use stereo depth.');
+}
+function changeFaceView(){
+  // A different camera has a different origin and pitch. Hold the current
+  // viewpoint until the new stream has a verified face.
+  if(track.locked) onFaceMiss(performance.now());
+  recovery.area=recovery.raw=recovery.initial=null;
+  sideCam.lastFrame=-1;
+  track.fx.reset();track.fy.reset();track.fz.reset();
+  Object.assign(track.vel,{x:0,y:0,z:0});
+}
+function closeFaceCamera(note=''){
+  stopStereo();
+  $('stereoBox').hidden=true;
+  ++sideCam.request;sideCam.opening=false;
+  if(sideCam.active){
+    changeFaceView();
+    if(sideCam.prior) {
+      level=sideCam.prior.level;
+      Object.assign(track.bias,sideCam.prior.bias);
+    }
+  }
+  sideCam.active=sideCam.align=false;
+  sideCam.prior=null;
+  faceVideo.srcObject?.getTracks().forEach(tr=>{tr.onended=null;tr.stop()});
+  faceVideo.srcObject=null;faceSource.value='';
+  $('facePreview').hidden=true;
+  refreshFaceChoice(note);
+}
+async function chooseFaceCamera(){
+  const id=faceSource.value;
+  if(id && settings.aimMode==='sightline'){
+    $('aimMode').value='guided';$('aimMode').dispatchEvent(new Event('input'));
+  }
+  if(!track.running || opening){refreshFaceChoice();return;}
+  closeFaceCamera();
+  const actual=video.srcObject?.getVideoTracks()[0]?.getSettings?.().deviceId;
+  if(!id || id===source.value || id===actual) return;
+  const request=sideCam.request;
+  sideCam.opening=true;faceSource.value=id;
+  refreshFaceChoice('Opening face camera…');
+  let stream;
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({video:{
+      deviceId:{exact:id},width:{ideal:640},height:{ideal:480},frameRate:{ideal:30}
+    },audio:false});
+    if(request!==sideCam.request||!track.running){stream.getTracks().forEach(tr=>tr.stop());return;}
+    faceVideo.srcObject=stream;
+    await faceVideo.play();
+    if(request!==sideCam.request||!track.running){stream.getTracks().forEach(tr=>tr.stop());return;}
+    if(!stream.active)throw Error('Disconnected');
+    stream.getVideoTracks()[0].onended=()=>{
+      if(request===sideCam.request)closeFaceCamera('Face camera disconnected. Using the main camera.');
+    };
+    sideCam.prior={level,bias:{...track.bias}};
+    changeFaceView();
+    level=null;
+    sideCam.active=sideCam.align=true;sideCam.opening=false;
+    $('facePreview').hidden=false;
+    clearTimeout(previewTimer);video.classList.remove('off');
+    previewTimer=setTimeout(()=>video.classList.add('off'),9500);
+    refreshFaceChoice();pairSelected();
+  }catch(e){
+    stream?.getTracks().forEach(tr=>tr.stop());
+    if(request===sideCam.request)closeFaceCamera('Second camera unavailable. Using the main camera.');
+  }
+}
+faceSource.addEventListener('change',chooseFaceCamera);
+$('aimMode').addEventListener('input',()=>{
+  if(settings.aimMode==='sightline')closeFaceCamera();
+  else refreshFaceChoice();
+});
+
+// The two cameras run independent tracking histories. Never alternate two
+// images through a single temporal face model.
+let makeDepthModel=null,depthModel=null;
+const bino={phase:'off',profile:null,saved:null,token:0,near:null,batch:[],latest:[null,null],
+  key:'',pairs:0,sideFrame:null,sideId:-1,prior:null,readyAt:0,lastGood:0,skew:0};
+const stereoStart=$('stereoStart'),stereoStop=$('stereoStop'),stereoResume=$('stereoResume'),
+  stereoState=$('stereoState'),baseInput=$('baseline'),rangeInput=$('eyeRange');
+function sampling(){return bino.phase==='near'||bino.phase==='far'||bino.phase==='live'}
+function message(s){if(stereoState.textContent!==s)stereoState.textContent=s}
+function rigKey(){
+  // Scope saved geometry to this camera order, crop and resolution.
+  const main=video.srcObject?.getVideoTracks()[0]?.getSettings?.().deviceId||source.value;
+  const signature=[main,faceSource.value,video.videoWidth,video.videoHeight,faceVideo.videoWidth,faceVideo.videoHeight].join('|');
+  let h=2166136261;
+  for(const c of signature)h=Math.imul(h^c.charCodeAt(0),16777619);
+  return 'parallax.stereo.1.'+(h>>>0);
+}
+function stereoUI(){
+  $('stereoBox').hidden=!sideCam.active;
+  clearTimeout(bino.guideTimer);
+  const on=bino.phase!=='off';
+  stereoStart.hidden=stereoStart.disabled=on;
+  stereoStop.hidden=!on;
+  stereoStop.textContent=bino.phase==='live'?'Stop stereo':'Cancel';
+  stereoResume.hidden=on||!bino.saved;
+  baseInput.disabled=rangeInput.disabled=on;
+  $('eyeRangeRow').hidden=on;
+  $('heightMode').disabled=on;
+  $('stereoGuide').hidden=!['near','far'].includes(bino.phase);
+  $('stereoGuide').textContent=bino.phase==='near'?'1 / 2   Sit normally and hold still.':
+    '2 / 2   Roll back 25–40 cm at the same height. Hold still.';
+}
+function pairSelected(){
+  if(!sideCam.active)return;
+  bino.key=rigKey();bino.saved=null;
+  baseInput.value='142';rangeInput.value='';
+  try{
+    const saved=JSON.parse(localStorage.getItem(bino.key)||'null');
+    const fields=['angle','order','baseline','focus','zoom','width','residual','pitch','yaw','x0','y0','z0'];
+    if(saved && fields.every(k=>Number.isFinite(saved[k])) && Math.abs(saved.order)===1 &&
+       saved.baseline>=.04 && saved.baseline<=.45 && saved.zoom>0 && saved.focus>0){
+      bino.saved=saved;
+      baseInput.value=String(Math.round(saved.baseline*1000));rangeInput.value=saved.range||'';
+    }
+  }catch{}
+  stereoUI();
+  message(bino.saved?'Saved setup for these cameras. Recalibrate if either moved.':
+    'Sit upright, facing both cameras. Keep your hands clear of your face.');
+}
+function stopStereo(note='Stereo off. Tracking your face with camera two.'){
+  if(bino.phase==='off')return;
+  ++bino.token;
+  if(bino.sideFrame!==null)faceVideo.cancelVideoFrameCallback?.(bino.sideFrame);
+  bino.sideFrame=null;
+  if(bino.prior){
+    level=bino.prior.level;Object.assign(track.bias,bino.prior.bias);
+    sideCam.align=bino.prior.align;
+    changeFaceView();
+  }
+  Object.assign(bino,{phase:'off',profile:null,near:null,prior:null,previous:null,recent:null,batch:[],latest:[null,null]});
+  message(note);stereoUI();
+}
+function stereoReady(profile){
+  bino.phase='live';bino.profile=profile;bino.near=null;bino.batch=[];
+  level=null;sideCam.align=false;
+  track.bias.x=-dims.ox;track.bias.y=-dims.oy;
+  changeFaceView();bino.lastGood=performance.now();
+  stereoUI();message('Both views aligned.');
+  const guide=$('stereoGuide');
+  guide.textContent='Stereo ready. Move freely or press H to hide controls.';
+  guide.hidden=false;
+  bino.guideTimer=setTimeout(()=>guide.hidden=true,3600);
+}
+async function startStereo(resume=false){
+  if(!sideCam.active||!track.running||bino.phase!=='off'||(resume&&!bino.saved))return;
+  if(!baseInput.reportValidity()||!rangeInput.reportValidity())return;
+  const token=++bino.token;
+  bino.phase='loading';stereoUI();message('Starting the second face tracker…');
+  try{
+    if(!depthModel){
+      const model=await makeDepthModel();
+      if(token!==bino.token){model.close();return}
+      depthModel=model;
+    }
+    if(token!==bino.token||!sideCam.active||!track.running)return;
+    if(!video.videoWidth||!faceVideo.videoWidth)throw Error('Check both previews.');
+    bino.prior={level,bias:{...track.bias},align:sideCam.align};
+    bino.latest=[null,null];bino.batch=[];bino.near=null;bino.pairs=0;bino.sideId=-1;
+    track.mode='face';bino.readyAt=performance.now()+700;
+    if(resume)stereoReady(bino.saved);
+    else {
+      changeFaceView();bino.phase='near';stereoUI();
+      message('Stay at your normal distance and look straight ahead.');
+    }
+    if(faceVideo.requestVideoFrameCallback){
+      const tick=(_,meta)=>{
+        if(token!==bino.token||!sampling())return;
+        bino.sideFrame=faceVideo.requestVideoFrameCallback(tick);
+        secondarySample(meta);
+      };
+      bino.sideFrame=faceVideo.requestVideoFrameCallback(tick);
+    }
+  }catch(e){if(token===bino.token)stopStereo('Stereo could not start. Check both previews and try again.')}
+}
+function secondarySample(meta){
+  if(!sampling()||faceVideo.readyState<2)return;
+  if(!meta){
+    const frameId=faceVideo.getVideoPlaybackQuality?.().totalVideoFrames||faceVideo.currentTime;
+    if(frameId===bino.sideId)return;
+    bino.sideId=frameId;
+  }
+  const now=performance.now();
+  try{stereoFrame(1,landmarker.detectForVideo(faceVideo,now),faceVideo,meta,now)}
+  catch{stereoLost('Second camera paused.')}
+}
+function stereoLost(reason){
+  bino.batch=[];bino.latest=[null,null];bino.previous=bino.recent=null;
+  onFaceMiss(performance.now());message(reason);
+}
+function median(values){
+  values.sort((a,b)=>a-b);
+  const n=values.length;
+  return (values[n>>1]+values[(n-1)>>1])/2;
+}
+function steadyPair(pair,t){
+  if(t<bino.readyAt)return null;
+  const a=bino.batch;
+  a.push({pair,t});
+  // At lower USB frame rates collect over a longer interval. Do not
+  // loosen the geometric checks to make a moving head appear stationary.
+  while(a.length>1 && (t-a[0].t>1250 || (a.length>7&&t-a[1].t>=490)))a.shift();
+  if(a.length<7 || t-a[0].t<490)return null;
+  const averaged=[];
+  for(let side=0;side<2;side++){
+    const list=a.map(r=>r.pair[side]);
+    const range=k=>Math.max(...list.map(v=>v[k]))-Math.min(...list.map(v=>v[k]));
+    if(range('x')>.015 || range('y')>.016 || range('span')>list[0].span*.085)return null;
+    const rays=[0,1,2,3].map(i=>[0,1].map(j=>median(list.map(v=>v.rays[i][j]))));
+    const sample=stereoMath.describe(rays);if(!sample)return null;
+    averaged.push(sample);
+  }
+  return averaged;
+}
+function calibratePair(pair,t){
+  const settled=steadyPair(pair,t);
+  if(!settled){
+    message(bino.near?'Keep the same eye height. Pause farther back.':'Face both cameras and hold still for a moment.');
+    return;
+  }
+  if(!bino.near){
+    bino.near=settled;bino.batch=[];bino.phase='far';bino.readyAt=t+550;
+    stereoUI();message('Normal position saved. Roll straight back, then pause.');return;
+  }
+  const profile=stereoMath.fit(bino.near,settled,Number(baseInput.value),Number(rangeInput.value));
+  if(!profile){
+    message('Roll a little farther back. If this persists, check that both cameras see you and restart calibration.');
+    return;
+  }
+  const first=stereoMath.solve(profile,settled);
+  if(!first){message('Keep both eyes in view and hold still.');return;}
+  const interval=(t-bino.batch[0].t)/(bino.batch.length-1);
+  profile.range=Number(rangeInput.value);
+  bino.saved=profile;
+  try{localStorage.setItem(bino.key,JSON.stringify(profile))}catch{}
+  stereoReady(profile);
+  // The final stationary batch has already proved this pose is steady.
+  // Begin easing from the frozen view now. Resuming a saved setup, by
+  // contrast, always waits for fresh matching observations.
+  onFaceSample(first.x,first.y,first.z,performance.now(),null,interval);
+}
+function stereoFrame(i,res,input,meta,now){
+  if(!sampling())return;
+  const points=res?.faceLandmarks?.[0];
+  const view=stereoMath.observe(points,input.videoWidth,input.videoHeight);
+  if(!view || (!i&&palmOverFace(now,faceArea(points)))){
+    stereoLost('View held. Both cameras need a clear view of your eyes.');return;
+  }
+  const present=meta?.presentationTime??now;
+  if(now-present>150){
+    // A late frame supplies no evidence for either a pose or occlusion.
+    // Let the normal timeout hold the view if fresh pairs stop coming.
+    bino.latest[i]=null;
+    if(now-bino.lastGood>200)message('Waiting for fresh frames.');
+    return;
+  }
+  const frame={view,time:meta?.captureTime,present,points:i?null:points};
+  bino.previous??=[null,null];bino.recent??=[null,null];
+  bino.previous[i]=bino.recent[i];
+  bino.recent[i]={view,time:frame.time,present};
+  bino.latest[i]=frame;
+  const [a,b]=bino.latest;
+  if(!a||!b)return;
+  const delta=stereoMath.skew(a,b);
+  if(!stereoMath.compatible(a,b,bino.previous)){
+    bino.latest[delta<0?0:1]=null;
+    if(now-bino.lastGood>200)message('Waiting for a matched pair of frames.');
+    return;
+  }
+  bino.latest=[null,null];bino.pairs++;bino.skew=Math.abs(delta);
+  const pair=stereoMath.align([a,b],bino.previous),t=performance.now();
+  if(!pair[0]||!pair[1]){stereoLost('Waiting for aligned frames.');return;}
+  if(bino.phase!=='live'){bino.lastGood=t;calibratePair(pair,t);return;}
+  const xyz=stereoMath.solve(bino.profile,pair);
+  if(!xyz){stereoLost('Views disagree. Face both cameras or recalibrate.');return;}
+  bino.lastGood=t;
+  onFaceSample(xyz.x,xyz.y,xyz.z,t,a.points);
+  if(t-(bino.reportAt||0)>185){
+    bino.reportAt=t;
+    const y=Math.round(100*(xyz.y-track.bias.y-dims.oy));
+    message('Stereo · '+Math.round(100*xyz.z)+' cm away · '+(y>0?'+':'')+y+' cm height · '+Math.round(bino.skew)+' ms apart');
+  }
+}
+stereoStart.addEventListener('click',()=>startStereo(false));
+stereoStop.addEventListener('click',()=>stopStereo());
+stereoResume.addEventListener('click',()=>startStereo(true));
+for(const input of [baseInput,rangeInput])input.addEventListener('input',()=>{
+  bino.saved=null;stereoUI();message('Use Calibrate stereo to apply the new measurements.');
+});
+
+let lastVideoTime=-1, frameToken=null, previewTimer=0, opening=false;
+const source=$('source'), stop=$('stop'), start=$('start'), gate=$('gate'), gateMsg=$('gateMsg');
+
+function processVideoFrame(meta) {
+  if (!track.running || video.readyState<2) return;
+  const worker=hands.worker, t=performance.now();
+  if(worker && hands.ready && !hands.busy) {
+    hands.busy=true;
+    // Start the bitmap transfer before face inference. Keep at most one frame
+    // in flight, including while the camera is being changed.
+    createImageBitmap(video).then(bitmap=>{
+      if(worker===hands.worker && track.running) {
+        worker.postMessage({type:'frame',bitmap,t},[bitmap]);
+      } else {bitmap.close();hands.busy=false;}
+    }).catch(e=>{hands.busy=false;hands.error=e.message;});
+  }
+  detect(meta);
+  if(sampling()&&!faceVideo.requestVideoFrameCallback)secondarySample(null);
+}
+function onVideoFrame(_,meta) {
+  if (!track.running) return;
+  frameToken=video.requestVideoFrameCallback(onVideoFrame);
+  processVideoFrame(meta);
+}
+
+let scanTicket=0,scanRetry=null;
+function updateFaceOptions(){
+  const picked=faceSource.value;
+  const options=Array.from(source.options).filter(o=>o.value&&o.value!==source.value)
+    .map(o=>new Option(o.text,o.value));
+  faceSource.replaceChildren(new Option('Same camera',''),...options);
+  if(picked&&!options.some(opt=>opt.value===picked))closeFaceCamera(
+    picked===source.value?'Pick a different camera for your face.':'Face camera unavailable. Using the main camera.');
+  else {faceSource.value=picked;refreshFaceChoice();}
+  updateReachOptions();
+}
+async function listCameras(retry=0) {
+  const ticket=++scanTicket;
+  clearTimeout(scanRetry);
+  let devices=[];
+  try{devices=await navigator.mediaDevices.enumerateDevices()}catch{}
+  if(ticket!==scanTicket)return;
+  const cameras=devices.filter(c=>c.kind==='videoinput'&&c.deviceId);
+  const actual=video.srcObject?.getVideoTracks()[0]?.getSettings?.().deviceId;
+  const sel=actual || source.value;
+  cameraIssue='';
+  if(cameras.length){
+    source.replaceChildren(...cameras.map((c,i)=>new Option((i+1)+' · '+(c.label||'Camera'),c.deviceId)));
+    if(cameras.some(c=>c.deviceId===sel))source.value=sel;
+    if(track.running && actual && !cameras.some(c=>c.deviceId===actual)){
+      source.add(new Option('Current camera',actual));source.value=actual;
+    }
+  }else if(!track.running&&!opening){
+    source.replaceChildren(new Option('System default',''));
+  }else if(track.running){
+    cameraIssue=retry?'Camera on. Checking for other webcams…':
+      'Camera on. Chrome did not list devices. Click Refresh cameras.'+
+      (location.protocol==='file:'?' If the list stays empty, open this page through a local server.':'');
+  }
+  source.disabled=opening||source.options.length<2;
+  updateFaceOptions();
+  if(track.running && cameras.length<2 && retry>0)
+    scanRetry=setTimeout(()=>listCameras(retry-1),retry>1?450:1400);
+}
+function stopTracking() {
+  ++scanTicket;clearTimeout(scanRetry);cameraIssue='';
+  closeReach();
+  closeFaceCamera();
+  resetRecovery();
+  track.running=track.locked=false; track.mode='idle'; track.lastSeen=-1e9;
+  refreshFaceChoice();
+  if (frameToken!==null) video.cancelVideoFrameCallback?.(frameToken);
+  frameToken=null;lastVideoTime=-1;
+  clearTimeout(previewTimer);
+  video.srcObject?.getTracks().forEach(tr=>tr.stop());
+  video.srcObject=null;video.classList.add('off');
+  clearHandTargets();hands.list.clear();hands.frames=0;hands.hz=0;hands.after=performance.now();
+  for (const smooth of [track.fx,track.fy,track.fz]) smooth.reset();
+  Object.assign(track.vel,{x:0,y:0,z:0});
+  if (settings.heightMode!=='free') resetLevel();
+  stop.hidden=true;gate.classList.remove('gone');
+  start.disabled=false; start.textContent=reachSource.value?'Start cameras':'Start camera';
+  refreshReachStatus(performance.now());
+  gateMsg.textContent='Camera off. Shift + mouse still works.';
+}
+async function loadTracking() {
+  if (landmarker && (hands.worker || hands.main)) return;
+  start.textContent='Loading tracking…';
+  const {FaceLandmarker,HandLandmarker,FilesetResolver}=await import('tasks-vision');
+  const fileset=await FilesetResolver.forVisionTasks(VISION_WASM);
+  const make=delegate=>FaceLandmarker.createFromOptions(fileset,{
+    baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',delegate},
+    outputFaceBlendshapes:false,outputFacialTransformationMatrixes:true,runningMode:'VIDEO',numFaces:1,
+  });
+  makeDepthModel=async()=>{
+    // Keep the extra face model off the render and hand-tracker GPU queue.
+    try{return await make('CPU')}catch{return await make('GPU')}
+  };
+  if (!landmarker) {
+    try {landmarker=await make('GPU');stats.delegate='GPU';}
+    catch {landmarker=await make('CPU');stats.delegate='CPU';}
+  }
+  startHands(async()=>{
+    try {hands.main=await HandLandmarker.createFromOptions(fileset,handOptions(stats.delegate));}
+    catch {hands.main=await HandLandmarker.createFromOptions(fileset,handOptions('CPU'));}
+    hands.where='main thread';hands.ready=true;hands.error='';
+  });
+}
+async function startTracking() {
+  if (opening) return;
+  opening=true;
+  const wanted=source.value;
+  const paired=!track.running && faceSource.value;
+  if (track.running) stopTracking();
+  refreshFaceChoice();
+  start.disabled=source.disabled=true;start.textContent='Starting camera…';
+  let stream;
+  try {
+    stream=await navigator.mediaDevices.getUserMedia({video:{
+      ...(wanted?{deviceId:{exact:wanted}}:{facingMode:'user'}),
+      width:{ideal:960},height:{ideal:720},frameRate:{ideal:60}
+    },audio:false});
+    video.srcObject=stream;
+    await video.play();
+    await loadTracking();
+    if (!stream.active) throw Error('Camera disconnected');
+    stream.getVideoTracks()[0].onended=()=>{if(video.srcObject===stream) stopTracking();};
+    track.running=true; track.mode='face';
+    hands.after=performance.now();
+    if (video.requestVideoFrameCallback) frameToken=video.requestVideoFrameCallback(onVideoFrame);
+    gate.classList.add('gone');stop.hidden=false;video.classList.remove('off');
+    previewTimer=setTimeout(()=>video.classList.add('off'),9500);
+  } catch(e) {
+    stream?.getTracks().forEach(tr=>tr.stop());
+    stopTracking();
+    gateMsg.textContent='Could not start tracking. '+(e.message||e.name)+'. Check the camera choice or retry.';
+    start.textContent='Retry';
+  } finally {
+    opening=false;source.disabled=source.options.length<2;
+    refreshFaceChoice();
+    if(track.running && paired && faceSource.value===paired)chooseFaceCamera();
+    if(track.running && reachSource.value)startReach();
+    listCameras(track.running?2:0);
+  }
+}
+start.addEventListener('click',startTracking);
+source.addEventListener('change',()=>{if (track.running) startTracking();else updateFaceOptions()});
+stop.addEventListener('click',stopTracking);
+refreshCameras.addEventListener('click',()=>{
+  refreshFaceChoice('Checking for webcams…');
+  listCameras(track.running?2:0);
+});
+$('calib').querySelector('details').addEventListener('toggle',e=>{
+  if(e.target.open&&!opening&&!sideCam.opening)listCameras(track.running?2:0);
+});
+navigator.mediaDevices?.addEventListener?.('devicechange',()=>listCameras(track.running?2:0));
+window.addEventListener('pagehide',stopTracking);
+listCameras();
+
+const TAU_FACE = 0.014, TAU_MOUSE = 0.07;
+function updateEye(now, dt) {
+  let tx, ty, tz, tau;
+  const sinceSeen = now - track.lastSeen;
+  if (track.mode === 'face' && track.locked) {
+    const g=recovery;
+    if(g.phase!=='hold' && sinceSeen>staleAfter())onFaceMiss(now);
+    if(g.phase==='hold') {
+      Object.assign(eye,g.from);return;
+    }
+    let blend=1;
+    if(g.phase==='return'){
+      g.elapsed+=clamp(dt,0,bino.phase==='live' ? Math.min(.070,g.duration/8) : .035);
+      blend=THREE.MathUtils.smootherstep(g.elapsed,0,g.duration);
+      if(g.elapsed>=g.duration){
+        g.phase='follow'; g.quietUntil=now+110;
+      }
+    }
+    // Lead = time since the sample was computed + an allowance for camera
+    // exposure and transport that we cannot measure. Capped so a dropped
+    // frame coasts instead of flinging the view.
+    // If the camera loses the face, stop extrapolating and keep the latest
+    // measured viewpoint. Never switch to the idle camera mid-session.
+    const lead=THREE.MathUtils.smoothstep(blend,.6,1)*clamp((now-track.tSample+settings.predict)/1000,0,.12)
+      *(1-THREE.MathUtils.smoothstep(sinceSeen,65,170));
+    tx = track.pos.x + track.vel.x * lead - track.bias.x - dims.ox;
+    ty = track.pos.y + track.vel.y * lead - track.bias.y - dims.oy;
+    tz = track.pos.z + track.vel.z * lead * 0.5;
+    if(blend<1){
+      tx=g.from.x+(tx-g.from.x)*blend;
+      ty=g.from.y+(ty-g.from.y)*blend;
+      tz=g.from.z+(tz-g.from.z)*blend;
+    }
+    tau = TAU_FACE;
+  } else if (track.mode === 'mouse') {
+    tx = (track.mouse.x - 0.5) * dims.hw * 3.2; ty = (0.5 - track.mouse.y) * dims.hh * 3.2; tz = track.mouse.z * dims.sc; tau = TAU_MOUSE;
+  } else {
+    // Off or waiting for a first match. Leave the view where it was.
+    return;
+  }
+
+  if (!Number.isFinite(eye.x + eye.y + eye.z)) { eye.x = 0; eye.y = 0; eye.z = 0.6 * dims.sc; }
+  if (!Number.isFinite(tx + ty + tz)) return;
+  const a = 1 - Math.exp(-dt / tau);
+  eye.x += (tx - eye.x) * a; eye.y += (ty - eye.y) * a; eye.z += (tz - eye.z) * a;
+  eye.z = Math.max(0.18 * dims.sc, eye.z);       // never let the eye reach the glass
+}
+
+window.addEventListener('pointermove', (e) => {
+  const mx = e.clientX / window.innerWidth, my = e.clientY / window.innerHeight;
+  force.mouse.x = mx; force.mouse.y = my;
+  force.mouse.on = e.shiftKey && e.target===canvas;                    // Shift: the pointer is a hand, and the head stays where it is
+  force.mouse.point = e.shiftKey && e.ctrlKey;    // ... and with Ctrl as well, a pointing finger
+  if (e.shiftKey || track.mode!=='mouse' || e.target!==canvas) return;
+  track.mouse.x = mx; track.mouse.y = my;
+});
+window.addEventListener('wheel', (e) => {
+  if (force.mouse.on) force.mouse.reach = clamp(force.mouse.reach * (1 - e.deltaY * 0.0008), 0.6, 1.8);   // reach forward / pull back
+  else if(track.mode==='mouse' && e.target===canvas) track.mouse.z = clamp(track.mouse.z + e.deltaY * 0.0006, 0.22, 1.4);
+}, { passive: true });
+window.addEventListener('keydown', (e) => {
+  if (e.target.matches('input,select,button') && e.key===' ') return;
+  if (e.target.matches('input') || e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (k === 'f') { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); }
+  else if (k === 'd' && !e.ctrlKey && !e.metaKey) hud.hidden=!hud.hidden;
+  else if (k === 'h') document.body.classList.toggle('clean');
+  else if (k === 'v') {clearTimeout(previewTimer);video.classList.toggle('off');}
+  else if (k === 'm') {
+    if(e.repeat)return;
+    if(track.mode==='mouse')track.mode=track.running?'face':'idle';
+    else {
+      track.mode='mouse';
+      Object.assign(track.mouse,{x:.5+eye.x/(3.2*dims.hw),y:.5-eye.y/(3.2*dims.hh),z:eye.z/dims.sc});
+    }
+    gate.classList.toggle("gone", track.running || track.mode==="mouse");
+    resetRecovery();
+    if(track.mode==='face')onFaceMiss(performance.now());
+  }
+  else if (k === 'r' && !e.ctrlKey && !e.metaKey) {
+    track.bias.x = track.pos.x - dims.ox;
+    if (settings.heightMode==='free' || bino.phase==='live') track.bias.y=track.pos.y-dims.oy;
+    else resetLevel();
+  }
+  else if (k === 'x') resetShapes();
+  else if (k === ' ' && force.mouse.on) { const h = hands.list.get('mouse'); if (h) h.kick = 1.8; e.preventDefault(); }
+});
+window.addEventListener('resize', scheduleRebuild);
+
+// ---------------------------------------------------------------------------
+// Hands
+// ---------------------------------------------------------------------------
+// MediaPipe's hand model gives 21 points per hand twice over: where they are in the picture, and the hand's own
+// 3D shape in metres. Fitting one to the other gives the hand's distance from the camera, and from there its
+// position in the same room coordinates as the head (metres from the monitor's centre). Each hand also gets an
+// "openness" from how far its fingertips are from the wrist: open palm, or fist.
+const VISION_BUNDLE = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.12/vision_bundle.mjs';
+const VISION_WASM = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.12/wasm';
+const HAND_MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+const FOCAL_K = 0.5 / Math.tan(31.5 * Math.PI / 180);    // focal length / picture height: the 63 degree camera MediaPipe's face maths assumes, so hands and head agree
+const PALM = [0, 5, 9, 13, 17], FINGERS = [[5, 8], [9, 12], [13, 16], [17, 20]];
+const hands = { serial: 0, after: -Infinity, requireOpen: false, worker: null, ready: false, busy: false, where: 'off', main: null, alt: false, list: new Map(), frames: 0, hz: 0, ms: 0, error: '' };
+function handOptions(delegate) { return { baseOptions: { modelAssetPath: HAND_MODEL, delegate }, runningMode: 'VIDEO', numHands: 2 }; }
+
+// Flattens a result to plain typed arrays (63 picture numbers, then 63 world numbers per hand) so it can cross
+// from the worker. Used on both sides, so it must not reach for anything outside itself.
+function packHands(r) {
+  const out = [], sides = r.handedness || r.handednesses || [];
+  for (let i = 0; i < r.landmarks.length; i++) {
+    const lm = r.landmarks[i], wl = r.worldLandmarks[i], a = new Float32Array(126);
+    for (let j = 0; j < 21; j++) {
+      a[j * 3] = lm[j].x; a[j * 3 + 1] = lm[j].y; a[j * 3 + 2] = lm[j].z;
+      a[63 + j * 3] = wl[j].x; a[64 + j * 3] = wl[j].y; a[65 + j * 3] = wl[j].z;
+    }
+    out.push({ side: sides[i] && sides[i][0] ? sides[i][0].categoryName : 'Hand', data: a });
+  }
+  return out;
+}
+
+// The worker's whole program. It is turned into text and started from a blob, so it too stands alone. A classic
+// worker on purpose: MediaPipe loads its WebAssembly with importScripts, which module workers do not have.
+function handWorkerMain() {
+  let landmarker = null;
+  self.onmessage = async (e) => {
+    const d = e.data;
+    if (d.type === 'init') {
+      try {
+        const vision = await import(d.bundle);
+        const fileset = await vision.FilesetResolver.forVisionTasks(d.wasm);
+        const make = (delegate) => vision.HandLandmarker.createFromOptions(fileset, { baseOptions: { modelAssetPath: d.model, delegate }, runningMode: d.mode || 'VIDEO', numHands: 2 });
+        let delegate=d.cpu?'CPU':'GPU';
+        try {landmarker=await make(delegate)} catch {
+          delegate=d.cpu?'GPU':'CPU';landmarker=await make(delegate);
+        }
+        self.postMessage({ type: 'ready', delegate });
+      } catch (err) { self.postMessage({ type: 'error', message: String((err && err.message) || err) }); }
+    } else if (d.type === 'frame') {
+      const bmp = d.bitmap, w = bmp.width, h = bmp.height, t0 = performance.now();
+      let out = [], failed = false;
+      try { if (landmarker) out = packHands(d.still ? landmarker.detect(bmp) : landmarker.detectForVideo(bmp, d.t)); }
+      catch (err) { failed = true; self.postMessage({ type: 'error', message: String((err && err.message) || err) }); }
+      bmp.close();
+      self.postMessage({ type: 'hands', failed, hands: out, t: d.t, w, h, ms: performance.now() - t0 }, out.map((o) => o.data.buffer));
+    }
+  };
+}
+
+function startHands(fallback) {
+  if (hands.worker || hands.main) return;
+  let failed=false,watchdog;
+  const fail = (why) => {
+    if (failed) return;
+    failed=true;clearInterval(watchdog);
+    hands.ready=hands.busy=false;
+    hands.error = why; console.warn('hand worker unavailable (' + why + '); running hands on the main thread');
+    if (hands.worker) { hands.worker.terminate(); hands.worker = null; }
+    fallback().catch((e) => { hands.where = 'off'; hands.error = String(e.message || e); });
+  };
+  try {
+    const src = packHands.toString() + '\n(' + handWorkerMain.toString() + ')();';
+    const url=URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+    let w;
+    try {w=hands.worker=new Worker(url);} finally {URL.revokeObjectURL(url);}
+    let last=performance.now(), errors=0;
+    watchdog=setInterval(()=>{
+      const now=performance.now();
+      if (!track.running || document.hidden || hands.ready && !hands.busy) last=now;
+      if (now-last>(hands.ready ? 2800:20000)) fail('no response');
+    },750);
+    w.onmessage = (e) => {
+      if (failed) return;
+      last=performance.now();
+      const d = e.data;
+      if (d.type === 'ready') { hands.ready = true; hands.where = 'worker ' + d.delegate; }
+      else if (d.type === 'hands') { hands.busy = false; if(!d.failed){errors=0;hands.error='';} hands.ms += (d.ms - hands.ms) * 0.2; onHands(d, d.t); }
+      else if (d.type === 'error') {
+        hands.busy=false;
+        if(!hands.ready||++errors>=3) fail(d.message);
+        else hands.error=d.message;
+      }
+    };
+    w.onerror = (e) => { fail(e.message || 'worker error'); };
+    w.postMessage({ type: 'init', bundle: VISION_BUNDLE, wasm: VISION_WASM, model: HAND_MODEL });
+  } catch (e) { fail(String(e.message || e)); }
+}
+
+const HAND_GRACE = 380, HOLD_GRACE = 535;
+function handSlot(id) {
+  let h = hands.list.get(id);
+  if (!h) {
+    h = { id, raw: new THREE.Vector3(), pos: new THREE.Vector3(), vel: new THREE.Vector3(),
+      tipRaw: new THREE.Vector3(), tip: new THREE.Vector3(), seen: -Infinity, t: 0, fresh: true,
+      fx: new OneEuro(2.4, 23), fy: new OneEuro(2.4, 23), fz: new OneEuro(1.4, 9),
+      tfx: new OneEuro(2.0, 22), tfy: new OneEuro(2.0, 22), tfz: new OneEuro(1.3, 6),
+      ux: new OneEuro(1.9, 18, 3), uy: new OneEuro(1.9, 18, 3),
+      ix: new OneEuro(1.6, 16, 3), iy: new OneEuro(1.6, 16, 3),
+      aim: new THREE.Vector2(), finger: new THREE.Vector2(), motion: new THREE.Vector2(),
+      idUV: null, width:0, height:0, du: 0, dv: 0, side: '', cue: 'neutral', cueAt: 0, pose: 'neutral',
+      open: 1, idx: 1, rest: 1, fist: false, point: false, votes: 0,
+      pick: null, pickTime: -Infinity, aimed: null, aimedAt: -Infinity, armed: true,
+      grab: null, anchor: new THREE.Vector3(), offset: new THREE.Vector2(),
+      releaseVelocity: new THREE.Vector3(), releaseAt: -Infinity,
+      pushing: false, stroke: null, poised: null, settledAt: 0, stillSince: 0,
+      kick: 0, quietUntil: 0, depthAt: 0, rebase: false };
+    hands.list.set(id,h);
+  }
+  return h;
+}
+
+function setPose(h, cue, now) {
+  if (cue !== h.cue) {
+    h.cue = cue; h.cueAt = now; h.votes = 1;
+    // The object decelerates during the open-palm confirmation window. Cache
+    // the motion that led into it, then discard it if the fist closes again.
+    if (h.grab && cue==='open') {
+      h.releaseVelocity.copy(h.grab.v); h.releaseAt=now;
+      h.sideRelease=false;
+      sideThrow(h,now);
+    } else {h.releaseAt=-Infinity;h.sideRelease=false;}
+  } else h.votes++;
+  if (h.pose === cue) return;
+  // A bent index, a thumb, or a sideways fist is not a release. Once latched,
+  // wait for a definite spread of fingers, or the separate lost-hand timeout.
+  if (h.grab && h.id!=='mouse' && (cue!=='open' || h.votes<3)) return;
+  // Distinct samples must agree. In particular, a curled index often reappears for a
+  // frame in a moving fist. An ambiguous pose never starts a grab or a thrust.
+  const wait = h.id === 'mouse' ? 0 : cue === 'neutral' ? 100 : h.grab ? 44 : h.fist ? 31 : cue === 'fist' ? 29 : 20;
+  if (now - h.cueAt < wait) return;
+  if(h.grab && cue==='open' && h.reachLock && linkedSide(h,now)?.launch?.at>=h.cueAt-55)sideThrow(h,now);
+  if (h.fist) { h.quietUntil = now + 210; h.vel.set(0,0,0); h.motion.set(0,0); }
+  if (cue === 'point' || cue === 'open') {
+    h.armed = true;
+    if (h.idUV) hands.requireOpen=false;
+  }
+  h.pose = cue;
+  h.point = cue === 'point';
+  h.fist = cue === 'fist';
+}
+
+function feedHand(id, x, y, z, open, tMs, now, idx = open, rest = open, tx = x, ty = y, tz = z, sample = null) {
+  if (![x,y,z,open,tMs,now,idx,rest,tx,ty,tz].every(Number.isFinite)) return;
+  const h = handSlot(id), t = tMs / 1000;
+  let dt = h.fresh ? 0 : t - h.t;
+  if (!h.fresh && dt <= 0) return;
+  if (dt > .15) {
+    for (const filter of [h.fx,h.fy,h.fz,h.tfx,h.tfy,h.tfz,h.ux,h.uy,h.ix,h.iy]) filter.reset();
+    h.rebase = !!h.grab; h.cueAt = tMs; h.quietUntil = tMs + 110;
+    h.du = h.dv = h.votes = 0; h.stroke=h.poised=null; h.settledAt=0; dt = 0;
+  }
+  if (sample) {
+    const {u,v,fu,fv,side} = sample;
+    if (h.idUV && dt > .001) {
+      h.du = clamp(.6*h.du + .4*(u-h.idUV.x)/dt, -2, 2);
+      h.dv = clamp(.6*h.dv + .4*(v-h.idUV.y)/dt, -2, 2);
+    }
+    (h.idUV ??= new THREE.Vector2()).set(u,v); h.side = side;
+    h.width=sample.width||0;h.height=sample.height||0;
+    const ax = h.ux.filter(.5-u,t), ay = h.uy.filter(.5-v,t);
+    h.finger.set(h.ix.filter(.5-fu,t), h.iy.filter(.5-fv,t));
+    if (dt > .001) {
+      const a = OneEuro.alpha(dt, 5);
+      h.motion.x += a*((ax-h.aim.x)/dt-h.motion.x);
+      h.motion.y += a*((ay-h.aim.y)/dt-h.motion.y);
+    } else h.motion.set(0,0);
+    h.aim.set(ax,ay);
+  }
+  h.tipRaw.set(h.tfx.filter(tx,t), h.tfy.filter(ty,t), h.tfz.filter(tz,t));
+  const nx = h.fx.filter(x,t), ny = h.fy.filter(y,t), nz = h.fz.filter(z,t);
+  if (dt > .001) {
+    const a = OneEuro.alpha(dt, 5);
+    h.vel.x += a*((nx-h.raw.x)/dt-h.vel.x);
+    h.vel.y += a*((ny-h.raw.y)/dt-h.vel.y);
+    h.vel.z += a*((nz-h.raw.z)/dt-h.vel.z);
+    h.vel.clampLength(0,2.2);
+  } else if (h.fresh || dt === 0) h.vel.set(0,0,0);
+  h.raw.set(nx,ny,nz); h.t = t; h.seen = now; h.fresh = false;
+  h.open = open; h.idx = idx; h.rest = rest;
+  const cue = sample ? sample.cue : idx > .68 && rest < .34 ? 'point' :
+    open < .30 ? 'fist' : open > .62 ? 'open' : 'neutral';
+  const front=h.grab && cue==='open' && sample?.spread===false ? 'neutral' : cue;
+  setPose(h,sample?assistCue(h,front,tMs):front,tMs);
+}
+
+// Treat the palm as the rigid part. Bending the fingertips should not look like a
+// sudden step toward the camera. Use the wrist and four knuckles for scale and centre.
+function readPalm(hd,W,H) {
+  const a=hd.data;
+  if (a?.length !== 126 || !a.every(Number.isFinite)) return;
+  let u=0,v=0,X=0,Y=0,Z=0,left=1,right=0,top=1,bottom=0;
+  for (const j of PALM) {
+    left=Math.min(left,a[3*j]);right=Math.max(right,a[3*j]);
+    top=Math.min(top,a[3*j+1]);bottom=Math.max(bottom,a[3*j+1]);
+    u+=a[j*3];v+=a[j*3+1];X+=a[63+j*3];Y+=a[64+j*3];Z+=a[65+j*3];
+  }
+  u/=5;v/=5;X/=5;Y/=5;Z/=5;
+  if (u<-.04 || u>1.04 || v<-.04 || v>1.04) return;
+  let num=0,den=0;
+  for (const j of PALM) {
+    const dx=a[63+j*3]-X,dy=a[64+j*3]-Y;
+    num+=(a[j*3]-u)*W*dx+(a[j*3+1]-v)*H*dy;
+    den+=dx*dx+dy*dy;
+  }
+  const f=FOCAL_K*H, depth=f*den/num;
+  if (!(den>.0001 && depth>.045 && depth<1.65)) return;
+  const d=(j,k)=>Math.hypot(a[63+j*3]-a[63+k*3],a[64+j*3]-a[64+k*3],a[65+j*3]-a[65+k*3]);
+  const span=d(0,9);
+  if (span < .018) return;
+  const ext=FINGERS.map(([base,tip])=>{
+    const pip=base+1, l=d(base,pip), r=d(pip,tip), len=d(base,tip);
+    const straight=(len*len-l*l-r*r)/Math.max(1e-7,2*l*r);
+    const reach=d(0,tip)/Math.max(.001,d(0,base));
+    return .6*THREE.MathUtils.smoothstep(reach,1.06,1.51)+.4*THREE.MathUtils.smoothstep(straight,-.15,.72);
+  });
+  const idx=ext[0],rest=(ext[1]+ext[2]+ext[3])/3,open=(idx+rest*3)/4;
+  const thumbAway=d(4,9)>.78*span && d(4,6)>.62*span && d(0,4)>1.24*span;
+  let cue='neutral';
+  if (idx>.64 && Math.max(...ext.slice(1))<.47) cue='point';
+  else if (open<.29 && idx<.46 && Math.max(...ext)<.61 && !thumbAway) cue='fist';
+  else if (ext.filter(e=>e>.56).length>=3) cue='open';
+  const s=settings.scale, off=settings.camOffset/1000, tipZ=Math.max(.05,depth+a[89]-Z);
+  return {u,v,width:right-left,height:bottom-top,fu:a[24],fv:a[25],side:hd.side,cue,idx,rest,open,spread:ext.filter(e=>e>.72).length>=3,
+    x:(.5-u)*W*depth/f*s,y:(.5-v)*H*depth/f*s-off,z:depth*s,
+    tx:(.5-a[24])*W*tipZ/f*s,ty:(.5-a[25])*H*tipZ/f*s-off,tz:tipZ*s};
+}
+
+// A side view is a hand sensor only. The two forward views keep their
+// original jobs and stereo calibration. No side frame can create a new hand.
+const reachSource=$('reachSource'), reachNote=$('reachNote'), reachBox=$('reachBox');
+const sidePreview=$('reachCanvas'), sideCtx=sidePreview.getContext('2d');
+const reach={session:null,source:'',seq:0,last:null,owner:null,reason:'',speed:0,hz:0,stamp:0,count:0,
+  side:1,gain:1,pairedAt:-Infinity,stage:'off'};
+const sidePrefs='parallax.sideHand.1';
+try{
+  const pref=JSON.parse(localStorage.getItem(sidePrefs)||'null');
+  if(pref){
+    $('reachSide').value=pref.side===-1?'-1':'1';
+    if(Number.isFinite(pref.gain))$('reachGain').value=String(clamp(pref.gain,.3,2.5));
+  }
+}catch{}
+function setReachSettings(){
+  reach.side=Number($('reachSide').value)===-1?-1:1;
+  reach.gain=clamp(parseFloat($('reachGain').value)||1,.3,2.5);
+  $('reachGain').value=String(reach.gain);
+  resetReachLink();
+}
+function resetReachLink(){
+  reach.last=null;reach.owner=null;reach.pairedAt=-Infinity;reach.speed=0;
+  for(const h of hands.list.values())if(h.idUV){
+    if(h.reachLock){h.reachLock=null;h.vel.z=0;h.rebase=!!h.grab;h.quietUntil=performance.now()+180}
+    h.sideContact=null;
+  }
+}
+function reachChanged(){
+  setReachSettings();
+  try{localStorage.setItem(sidePrefs,JSON.stringify({side:reach.side,gain:reach.gain}))}catch{}
+}
+$('reachSide').addEventListener('change',reachChanged);
+$('reachGain').addEventListener('change',reachChanged);
+
+function updateReachOptions(){
+  const wanted=reachSource.value;
+  const opts=[new Option('Off','')];
+  for(const o of source.options){
+    if(o.value && o.value!==source.value && o.value!==faceSource.value)opts.push(new Option(o.text,o.value));
+  }
+  reachSource.replaceChildren(...opts);
+  if(wanted && opts.some(o=>o.value===wanted))reachSource.value=wanted;
+  else if(wanted)closeReach('Side camera unavailable or already assigned.');
+  reachSource.disabled=opening;
+  refreshReachStatus(performance.now());
+}
+function refreshReachStatus(now){
+  const on=!!reachSource.value,live=reach.session && track.running;
+  reachBox.hidden=!on && !reach.reason;
+  if(reachBox.hidden)return;
+  reachSource.disabled=opening;
+  const n=reach.last,fresh=live&&n&&now-n.t<225;
+  const paired=fresh && now-reach.pairedAt<170;
+  reachNote.dataset.live=paired?'yes':'no';
+  const fps=reach.hz?Math.round(reach.hz)+' Hz · ':'';
+  const m=reach.speed<-.18?'toward screen':reach.speed>.18?'pulling back':'steady';
+  let text=reach.reason || (!track.running?'Starts with tracking. Keep your hand between you and the screen.':
+    settings.aimMode!=='guided'?'Choose Guided aim to use the side view.':
+    !live?'Front tracking only.':reach.stage==='starting'?'Starting the side view…':
+    !fresh?fps+'Show one palm in the side view. Front tracking continues.':
+    !paired?fps+'Side sees '+n.cue+' · center one hand in both views.':
+    fps+'Paired · '+n.cue+' · '+m);
+  if(reachNote.textContent!==text)reachNote.textContent=text;
+  $('reachBadge').textContent=fresh?'Side · '+n.cue+(paired?' · '+m:''):'Side · looking';
+}
+function closeReach(note=''){
+  const s=reach.session;
+  reach.session=null;
+  if(s){
+    clearTimeout(s.timer);clearInterval(s.check);
+    if(s.cb!=null)s.video?.cancelVideoFrameCallback?.(s.cb);
+    if(s.video)s.video.srcObject=null;
+    s.stream?.getTracks().forEach(t=>{t.onended=null;t.stop()});
+    s.worker?.terminate();
+  }
+  reach.reason=note;reach.stage='off';reach.source='';reach.count=reach.hz=0;
+  resetReachLink();
+  $('reachPreview').hidden=true;sideCtx.clearRect(0,0,sidePreview.width,sidePreview.height);
+  refreshReachStatus(performance.now());
+}
+function showSideFrame(frame){
+  if(video.classList.contains('off')||document.body.classList.contains('clean'))return;
+  const w=sidePreview.width,h=sidePreview.height;
+  sideCtx.drawImage(frame,0,0,w,h);
+  const n=reach.last;
+  if(!n||performance.now()-n.t>220)return;
+  sideCtx.beginPath();sideCtx.arc(n.u*w,n.v*h,11,0,2*Math.PI);
+  sideCtx.lineWidth=3;sideCtx.strokeStyle=n.cue==='fist'?'#ffc35c':'#7bffe3';sideCtx.stroke();
+}
+async function startReach(){
+  const selected=reachSource.value;
+  closeReach();
+  if(!track.running || !selected)return;
+  if(selected===source.value||selected===faceSource.value){
+    closeReach('Select a separate side camera.');return;
+  }
+  const s={worker:null,stream:null,video:null,cb:null,busy:false,
+    timer:0,check:0,last:performance.now(),lastT:-Infinity};
+  reach.session=s;reach.source=selected;reach.stage='starting';reach.stamp=s.last;
+  const valid=()=>s===reach.session && track.running;
+  function fail(msg){if(valid())closeReach(msg+' Front tracking continues. Switch Side camera off and back on to retry.')}
+  function submit(bmp,t){
+    if(!valid()||s.busy||t<=s.lastT||performance.now()-t>215){bmp.close();return}
+    showSideFrame(bmp);
+    s.busy=true;s.lastT=t;
+    try{s.worker.postMessage({type:'frame',bitmap:bmp,t},[bmp])}
+    catch{bmp.close();s.busy=false;fail('Side worker stopped.')}
+  }
+  function pump(){
+    if(!valid())return;
+    if(s.video.requestVideoFrameCallback)s.cb=s.video.requestVideoFrameCallback(pump);
+    else s.timer=setTimeout(pump,33);
+    if(s.busy||s.taking||s.video.readyState<2||s.video.currentTime===s.time)return;
+    s.taking=true;s.time=s.video.currentTime;
+    const t=performance.now();
+    createImageBitmap(s.video).then(b=>submit(b,t)).catch(()=>fail('Side frame lost.')).finally(()=>s.taking=false);
+  }
+  try{
+    {
+      const stream=await navigator.mediaDevices.getUserMedia({video:{deviceId:{exact:selected},
+        width:{ideal:640},height:{ideal:480},frameRate:{ideal:30}},audio:false});
+      if(!valid()){stream.getTracks().forEach(t=>t.stop());return}
+      s.stream=stream;
+      stream.getVideoTracks()[0].onended=()=>fail('Side camera disconnected.');
+      s.video=document.createElement('video');s.video.muted=s.video.playsInline=true;
+      s.video.srcObject=stream;await s.video.play();
+      if(!valid())return;
+    }
+    const src=packHands.toString()+'\n('+handWorkerMain.toString()+')();';
+    const url=URL.createObjectURL(new Blob([src],{type:'text/javascript'}));
+    try{s.worker=new Worker(url)}finally{URL.revokeObjectURL(url)}
+    s.worker.onerror=()=>fail('Side worker unavailable.');
+    s.worker.onmessage=({data:d})=>{
+      if(!valid())return;
+      s.last=performance.now();
+      if(d.type==='error')return fail('Side hand detector unavailable.');
+      if(d.type==='ready'){
+        reach.stage='live';reach.stamp=s.last;
+        $('reachPreview').hidden=false;clearTimeout(previewTimer);video.classList.remove('off');
+        previewTimer=setTimeout(()=>video.classList.add('off'),9500);
+        pump();
+      }else if(d.type==='hands'){
+        s.busy=false;
+        if(!d.failed)readSideHands(d,s.last);
+      }
+    };
+    s.check=setInterval(()=>{
+      if(document.hidden){s.last=performance.now();return}
+      if(performance.now()-s.last>(reach.stage==='starting'?22000:3000))fail('Side feed stalled.');
+    },750);
+    s.worker.postMessage({type:'init',bundle:VISION_BUNDLE,wasm:VISION_WASM,model:HAND_MODEL,cpu:true});
+  }catch{fail('Cannot open side camera.')}
+}
+reachSource.addEventListener('change',()=>{
+  if(reachSource.value && settings.aimMode!=='guided'){
+    $('aimMode').value='guided';$('aimMode').dispatchEvent(new Event('input'));
+  }
+  if(track.running)startReach();else {reach.reason='';refreshReachStatus(performance.now());refreshFaceChoice()}
+});
+faceSource.addEventListener('change',updateReachOptions);
+
+// Left-mounted camera: the monitor lies toward decreasing raw image X.
+// Work in changes from the point of contact, never in absolute inferred Z.
+function readSideHands(d,now=performance.now()){
+  const t=d.t;
+  if(!Number.isFinite(t)||now-t>220||t>now+15||t<hands.after||!d.w||!d.h)return;
+  reach.count++;
+  if(now-reach.stamp>=1000){reach.hz=1000*reach.count/(now-reach.stamp);reach.count=0;reach.stamp=now}
+  const found=d.hands.map(h=>readPalm(h,d.w,d.h)).filter(Boolean);
+  if(found.length!==1){
+    if(found.length>1 || (reach.last&&t-reach.last.t>170))resetReachLink();
+    return;
+  }
+  acceptSide(found[0],t,d.w/d.h);
+}
+function acceptSide(p,t,aspect){
+  const prev=reach.last;
+  if(prev&&t<=prev.t)return;
+  const dt=prev?(t-prev.t)*.001:0;
+  const cue=p.cue==='open'&&!p.spread?'neutral':p.cue;
+  // Estimate image scale from the rigid palm span. Never differentiate that
+  // scale: a closing fist changes apparent size even at constant depth.
+  const width=clamp(p.z*aspect/FOCAL_K,.54,1.75),du=p.u-(prev?.u??p.u),dv=p.v-(prev?.v??p.v);
+  const continuous=dt>.009 && dt<=.218 && Math.hypot(du,dv/aspect)*width<.048+dt*3.45 && Math.abs(du)<.33;
+  if(!continuous){if(prev)resetReachLink();reach.seq++}
+  const f=continuous?prev.scale+(width-prev.scale)*.06:width;
+  const dz=reach.side*du*f*reach.gain,dy=-dv*f/aspect*reach.gain;
+  const changed=continuous && prev.cue!==cue;
+  const vel=(q,v)=>continuous?clamp((q/dt)*.76+v*.24,-2.35,2.35):0;
+  // A knuckle shift as the hand opens cannot on its own launch a throw.
+  const vz=changed&&Math.abs(dz)<.038?prev.vz*.45:vel(dz,prev?.vz||0);
+  const vy=vel(dy,prev?.vy||0);
+  const n={u:p.u,v:p.v,cue,t,vz,vy,seq:reach.seq,scale:f,
+    votes:continuous&&!changed?prev.votes+1:1,frames:continuous?prev.frames+1:1,
+    z:continuous?prev.z+dz:0,y:continuous?prev.y+dy:0,
+    closed:cue==='fist'?t:continuous?prev.closed:-Infinity,
+    began:continuous&&!changed?prev.began:t,
+    launch:continuous?prev.launch:null};
+  if(continuous && cue==='open' && changed){
+    const z=Math.abs(dz)>.04&&Math.sign(dz)===Math.sign(prev.vz)?vz:prev.vz;
+    n.launch={at:t,z,y:Math.abs(dy)>.036&&Math.sign(dy)===Math.sign(prev.vy)?vy:prev.vy};
+  }else if(cue!=='open')n.launch=null;
+  reach.speed=vz;reach.last=n;
+}
+function matchReach(now){
+  const n=reach.last;
+  if(!n||now-n.t>215||n.frames<2||faceGuarded(now)||settings.aimMode==='sightline'){
+    if(n&&(faceGuarded(now)||now-n.t>225))resetReachLink();
+    return;
+  }
+  const front=[...hands.list.values()].filter(h=>h.idUV && (now-h.seen<145 || h.grab ||
+    (h===reach.owner && h.aimed && now-h.aimedAt<245)));
+  if(front.length!==1){
+    if(reach.owner)resetReachLink();
+    return;
+  }
+  const h=front[0];
+  if(h!==reach.owner){
+    if(reach.owner){resetReachLink();return}
+    if(Math.abs(h.t*1000-n.t)>160 || h.cue==='fist'&&n.cue==='open' ||
+       h.cue==='open'&&n.cue==='fist')return;
+    reach.owner=h;
+  }
+  if(now-h.seen<155||h.grab||now-h.aimedAt<245)reach.pairedAt=now;
+}
+function linkedSide(h,now){
+  const n=reach.last;
+  return n && h===reach.owner && now-n.t<=204 && now>=n.t-30 && now-reach.pairedAt<220 &&
+    settings.aimMode==='guided' && !faceGuarded(now) ? n:null;
+}
+function assistCue(h,front,t){
+  const n=linkedSide(h,t);
+  if(!n||n.votes<2||front!=='neutral')return front;
+  // Only disambiguate an uncertain pose. A single side sample, a fly-by,
+  // or an unpaired fist can never select a target.
+  if(n.cue==='fist' && !h.grab && h.armed && h.aimed && t-h.aimedAt<240 &&
+     n.began-h.aimedAt<140 && h.aimedAt-h.settledAt>=55)return 'fist';
+  if(n.cue==='open' && h.grab && h.reachLock?.closed && n.began>h.reachLock.at)return 'open';
+  return front;
+}
+function sideThrow(h,t,missing=false){
+  const n=linkedSide(h,t),lock=h.reachLock;
+  if(!n||!lock||lock.seq!==n.seq||!lock.closed||t-lock.at<85||!h.grab)return;
+  const flick=n.launch && n.launch.at>=lock.at && t-n.launch.at<190 ? n.launch:null;
+  const z=flick?flick.z:n.vz;
+  const v=h.releaseVelocity;
+  if(missing){
+    // No new horizontal velocity can be inferred from a side-on image.
+    v.set(0,0,0);
+    const y=flick?.y||0;
+    if(Math.abs(y)>.32)v.y=clamp(y*1.18,-1.8,1.8)*dims.sc;
+  }else if(h.motion.length()>.55 && t-h.seen<105){
+    const vx=h.motion.x*3*dims.hw,vy=h.motion.y*3*dims.hh;
+    if(Math.abs(vx)>.22 && vx*v.x>=0)v.x=Math.sign(vx)*Math.max(Math.abs(v.x),Math.abs(vx)*.83);
+    if(Math.abs(vy)>.22 && vy*v.y>=0)v.y=Math.sign(vy)*Math.max(Math.abs(v.y),Math.abs(vy)*.83);
+  }
+  v.z=Math.abs(z)>.245&&t-n.t<160?clamp(z*1.35,-2.1,2.1)*dims.sc:0;
+  v.clampLength(0,2.35*dims.sc);
+  h.releaseAt=t;h.sideRelease=true;
+}
+function blendedReach(h,f,now){
+  const n=linkedSide(h,now);
+  let lock=h.reachLock;
+  if(!n){
+    if(lock){
+      h.reachLock=null;h.startZ=h.raw.z;h.anchor.z=f.goal?.z??f.p.z;
+      h.depthAt=now+90;
+    }
+    return null;
+  }
+  if(!lock||lock.seq!==n.seq){
+    const z=f.goal?.z??f.p.z;
+    h.reachLock=lock={seq:n.seq,at:now,base:n.z,anchor:z,z,t:now,closed:false};
+  }
+  if(n.cue==='fist')lock.closed=true;
+  const dz=n.z-lock.base;
+  const target=lock.anchor+Math.sign(dz)*Math.max(0,Math.abs(dz)-.011)*1.45;
+  const dt=clamp(.001*(now-lock.t),0,.05);lock.t=now;
+  // Ease depth at display rate while the main
+  // camera continues X/Y aim at full speed.
+  lock.z+=clamp((target-lock.z)*(1-Math.exp(-dt/.052)),-2.0*dt,2.0*dt);
+  return lock.z;
+}
+function latchAfterAim(h,now,fl){
+  // A curling hand often vanishes from the front detector for two frames.
+  // Only the exact target highlighted by a steady hand can be latched here.
+  const n=linkedSide(h,now),f=h.aimed;
+  if(!n||!f||f.held||!fl.includes(f)||!h.armed||h.grab||h.fist||hands.requireOpen||
+    n.cue!=='fist'||n.votes<2||now-h.seen>=245||Math.min(h.aimedAt,h.t*1000)-h.settledAt<75||
+    n.began<h.aimedAt-110||n.began>h.aimedAt+140)return;
+  f.held=true;f.goal=f.p.clone();f.v.set(0,0,0);f.a.set(0,0,0);
+  h.grab=f;h.armed=h.point=false;h.cue=h.pose='fist';h.fist=h.rebase=true;
+  h.aimed=h.pick=h.stroke=h.poised=null;h.settledAt=0;h.releaseAt=-Infinity;
+  blendedReach(h,f,now);
+}
+function gripGrace(h){
+  return h.grab?(reach.owner===h&&h.reachLock?.closed?760:HOLD_GRACE):HAND_GRACE;
+}
+function coverWithSide(h,now,age,fl,grip,kind,dt){
+  const n=linkedSide(h,now),f=h.grab,lock=h.reachLock;
+  if(!n||!f||!lock||!lock.closed||lock.seq!==n.seq||!f.goal||age>760)return false;
+  if(n.cue==='open'&&n.votes>=2&&n.began>lock.at){
+    sideThrow(h,now,true);
+    releaseHand(h,false);hands.requireOpen=true;
+    h.armed=h.fist=false;h.cue=h.pose='neutral';h.quietUntil=now+280;h.votes=0;
+    return true;
+  }
+  if(n.cue!=='fist'&&now-n.closed>245)return false;
+  const ref=h.sideContact??={y:n.y,goal:f.goal.y};
+  const z=blendedReach(h,f,now);
+  if(z!==null)f.goal.z=clamp(z,-dims.D+f.r,.10*dims.sc);
+  const dest=clamp(ref.goal+(n.y-ref.y)*1.1,-dims.hh+f.r,dims.hh-f.r);
+  f.goal.y+=(dest-f.goal.y)*(1-Math.exp(-dt/.053));
+  h.rebase=true;
+  const i=fl.indexOf(f);if(i>=0){grip[i]=1;kind[i]=1}
+  return true;
+}
+
+setReachSettings();
+
+// The detector may return both hands under one label, or reverse the order on
+// successive frames. Match both observations jointly against short motion tracks.
+function onHands(msg,tMs) {
+  const now = performance.now();
+  if (!Number.isFinite(tMs) || tMs<hands.after || now-tMs>300 || !msg.w || !msg.h) return;
+  hands.frames++;
+  const samples=msg.hands.map(h=>readPalm(h,msg.w,msg.h)).filter(Boolean).slice(0,2);
+  const old=Array.from(hands.list.values()).filter(h=>h.idUV && now-h.seen<=gripGrace(h));
+  const cost=(s,h)=>{
+    if (!h) return .26;
+    const dt=clamp(tMs/1000-h.t,0,.09);
+    const distance=Math.hypot(s.u-h.idUV.x-dt*h.du,s.v-h.idUV.y-dt*h.dv)
+      +(s.side===h.side?0:.029)+Math.min(.04,.1*Math.abs(s.z-h.raw.z));
+    // No other candidate could own this fast-moving fist. A detector label
+    // flip must not leave a second, stationary copy of the hand behind.
+    if (old.length===1 && samples.length===1 &&
+        ((h.grab && s.cue!=='open') || (s.cue==='fist' && (h.cue==='fist'||h.aimed)))) return Math.min(.24,distance);
+    return distance;
+  };
+  let best=Infinity, assignment=[];
+  for (const a of [null,...old]) for (const b of [null,...old]) {
+    if (a && b===a) continue;
+    const score=(samples[0]?cost(samples[0],a):0)+(samples[1]?cost(samples[1],b):0);
+    if (score<best) { best=score; assignment=[a,b]; }
+  }
+  samples.forEach((s,i)=>{
+    const id=assignment[i]?.id ?? ('Hand '+(++hands.serial));
+    // New tracks appearing alongside a grip must show an open hand or point
+    // before grabbing. They may be duplicates from a motion-blurred frame.
+    if (!assignment[i] && (hands.requireOpen || old.some(h=>h.grab || h.fist) || (i>0 && samples[0].cue==='fist'))) handSlot(id).armed=false;
+    feedHand(id,s.x,s.y,s.z,s.open,tMs,now,s.idx,s.rest,s.tx,s.ty,s.tz,s);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// The Force
+// ---------------------------------------------------------------------------
+// A screen-space guide is the default for a webcam. Sightline mode and mouse
+// keep the physical ray through the palm or the pointing fingertip. A shape
+// belongs to one hand, and a grab keeps its initial offset from the pointer.
+
+
+
+const PUSH = 8.0, SWEEP = 3.5, GRAB_K = 2500, GRAB_C = 100, THRUST_DEAD = 0.22;
+const force = { grip: [], kind: [], sel: { f: null, until: 0 }, mouse: { on: false, down: false, point: false, reach: 1, x: 0.5, y: 0.5 }, waveNext: 0 };
+const _E = new THREE.Vector3(), _d = new THREE.Vector3(), _rel = new THREE.Vector3(), _lat = new THREE.Vector3(), _pt = new THREE.Vector3();
+
+const fxGeo = new THREE.PlaneGeometry(1, 1);
+function fxSprite(kind) {                          // 0 = soft halo, 1 = thin ring; always square to the glass, additive
+  const m = new THREE.Mesh(fxGeo, new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms: { uColor: { value: new THREE.Color(1, 0.72, 0.38) }, uAlpha: { value: 0 }, uKind: { value: kind } },
+    vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: /* glsl */`
+      varying vec2 vUv; uniform vec3 uColor; uniform float uAlpha, uKind;
+      void main(){
+        float d = length(vUv - 0.5) * 2.0;
+        float aa=max(fwidth(d),.006);
+        float halo=1.-smoothstep(.011,.016+aa,abs(d-.493));
+        halo+=.19*exp(-18.*abs(d-.493));
+        float ring=1.-smoothstep(.046,.052+aa,abs(d-.82));
+
+        float a = mix(halo, ring, uKind) * uAlpha;
+        gl_FragColor = vec4(uColor * a, a);
+      }`,
+  }));
+  m.visible = false; m.frustumCulled = false; m.renderOrder = 5; scene.add(m);
+  return m;
+}
+const fx = { halos: Array.from({ length: 6 }, () => fxSprite(0)), rings: Array.from({ length: 3 }, () => fxSprite(1)),
+  waves: Array.from({ length: 8 }, () => Object.assign(fxSprite(1), { life: 0, dir: new THREE.Vector3() })) };
+function showFx(m, pos, size, alpha, r, g, b) {
+  m.visible = alpha > 0.004; if (!m.visible) return;
+  m.position.copy(pos); m.scale.setScalar(size); m.material.uniforms.uAlpha.value = alpha; m.material.uniforms.uColor.value.setRGB(r, g, b);
+}
+
+// Guide mode uses a mirrored, filtered point in the frame. The screen-space aim
+// stays put when a closing hand's estimated depth jumps. Sightline mode retains
+// the physical eye-through-palm projection; a mouse uses that projection too.
+function projectHand(h, tip, guided) {
+  if (guided) {
+    const uv=tip?h.finger:h.aim;
+    _pt.set(uv.x*dims.hw*3,uv.y*dims.hh*3,0);
+    _d.subVectors(_pt,_E).normalize();
+    return !!h.grab || (Math.abs(_pt.x)<=dims.hw*1.18 && Math.abs(_pt.y)<=dims.hh*1.18);
+  }
+  const v=tip?h.tip:h.pos;
+  _d.subVectors(v,_E);
+  if (v.z<.02 || _d.length()<.05 || _d.normalize().z>-.3) return false;
+  _pt.copy(_E).addScaledVector(_d,-_E.z/_d.z);
+  return true;
+}
+
+// Score the centre and silhouette separately. Every gesture gets one target.
+function aimTarget(E,d,minT,h) {
+  let best=-1, score=Infinity;
+  const fl=dyn.floaters;
+  for (let i=0;i<fl.length;i++) {
+    const f=fl[i]; _rel.subVectors(f.p,E);
+    const t=_rel.dot(d);
+    if (t<=minT || f.held) continue;
+    const perp=Math.sqrt(Math.max(0,_rel.lengthSq()-t*t));
+    const edge=Math.atan2(Math.max(0,perp-f.r),t);
+    const sticky=h.aimed===f;
+    if (edge>(sticky?.069:.052)) continue;
+    const dist=.72*edge+.28*Math.atan2(perp,t) + .001*t - (sticky?.007:0);
+    if (dist<score) {score=dist;best=i;}
+  }
+  return best;
+}
+
+function releaseHand(h,lost=false) {
+  if (!h.grab) return;
+  const f=h.grab;
+  f.held=false; f.goal=null;
+  if (!lost && h.t*1000-h.releaseAt<155 && (h.sideRelease || h.releaseVelocity.length()>.23*dims.sc)) {
+    f.v.copy(h.releaseVelocity).multiplyScalar(.88);
+  }
+  h.releaseAt=-Infinity;
+  h.reachLock=h.sideContact=null;h.sideRelease=false;
+  if (lost || f.v.length()<.067*dims.sc) f.v.set(0,0,0);
+  h.grab=null; h.rebase=false; h.aimed=null; h.pick=null; h.stroke=h.poised=null; h.settledAt=0;
+}
+
+function clearHandTargets() {
+  force.sel.f=null;
+  hands.requireOpen=false;
+  for (const h of hands.list.values()) {
+    releaseHand(h,true);h.pick=h.aimed=null;h.armed=!h.fist;h.kick=0;h.pushing=false;
+    h.quietUntil=performance.now()+150;h.stroke=h.poised=null;h.settledAt=0;
+  }
+}
+
+function carry(h,f,now,guarded,guided) {
+  // Preserve the point of contact. Transitioning from fingertip to fist changes
+  // the measured centre by a palm width; snapping to that new ray yanks the object.
+  const prev=h.contact;
+  if(guarded && prev && f.goal && Math.abs(h.raw.z-prev.depth)>.085*dims.sc) h.rebase=true;
+  if (h.rebase || !f.goal) {
+    h.reachLock=null;
+    const k=_E.z/Math.max(.05,_E.z-f.p.z);
+    h.offset.set(_E.x+(f.p.x-_E.x)*k-_pt.x,_E.y+(f.p.y-_E.y)*k-_pt.y);
+    h.anchor.set(0,0,f.p.z); h.startZ=h.raw.z; h.depthAt=now+100;
+    h.rebase=false; f.goal=f.p.clone(); f.v.multiplyScalar(.25);
+  } else if (guarded && prev && (prev.ex!==_E.x || prev.ey!==_E.y || prev.ez!==_E.z)) {
+    // Reproject the last goal and last palm into the *same* new view. Only
+    // motion of the fingers may move the object as the camera eases home.
+    const k=_E.z/Math.max(.05,_E.z-f.goal.z);
+    const j=_E.z/Math.max(.04,_E.z-prev.depth);
+    const u=guided?prev.u:_E.x+(prev.x-_E.x)*j;
+    const v=guided?prev.v:_E.y+(prev.y-_E.y)*j;
+    h.offset.set(_E.x+(f.goal.x-_E.x)*k-u,_E.y+(f.goal.y-_E.y)*k-v);
+  }
+  const c=h.contact??={};
+  c.ex=_E.x;c.ey=_E.y;c.ez=_E.z;c.u=_pt.x;c.v=_pt.y;
+  c.x=h.pos.x;c.y=h.pos.y;c.depth=h.raw.z;
+  if (now<h.depthAt) h.startZ=h.raw.z;
+  const fromSide=h.idUV?blendedReach(h,f,now):null;
+  const dz=h.raw.z-h.startZ;
+  const z=clamp(fromSide??(h.anchor.z+Math.sign(dz)*Math.max(0,Math.abs(dz)-.016)*1.85),-dims.D+f.r,.10*dims.sc);
+  const scale=(_E.z-z)/_E.z;
+  f.goal.set(
+    clamp(_E.x+(_pt.x+h.offset.x-_E.x)*scale,-dims.hw+f.r,dims.hw-f.r),
+    clamp(_E.y+(_pt.y+h.offset.y-_E.y)*scale,-dims.hh+f.r,dims.hh-f.r),z);
+}
+
+function updateForce(now,dt) {
+  const offX=track.bias.x+dims.ox, offY=track.bias.y+dims.oy, sc=dims.sc, fl=dyn.floaters;
+  const t=uTime.value, grip=force.grip, kind=force.kind;
+  grip.length=kind.length=fl.length;grip.fill(0);kind.fill(0);
+  _E.set(eye.x,eye.y,eye.z);
+  let nRing=0;
+  force.sel.f=null;
+
+  const mo=force.mouse;
+  if (mo.on) {
+    _pt.set((mo.x-.5)*2*dims.hw,(.5-mo.y)*2*dims.hh,0);
+    _pt.lerpVectors(_E,_pt,.5/mo.reach);
+    const open=mo.point?.25:mo.down?0:1;
+    feedHand('mouse',_pt.x+offX,_pt.y+offY,_pt.z,open,now,now,mo.down&&!mo.point?0:1,mo.point||mo.down?0:1);
+  }
+
+  matchReach(now);
+  for (const h of hands.list.values()) {
+    const age=now-h.seen;
+    if(age>115 && h.idUV && !h.grab && h.aimed)latchAfterAim(h,now,fl);
+    if(age>115 && h.idUV && h.grab && coverWithSide(h,now,age,fl,grip,kind,dt))continue;
+    h.sideContact=null;
+    if (age>gripGrace(h) || (h.id==='mouse'&&!mo.on)) {
+      if(h.idUV && h.grab) hands.requireOpen=true;
+      releaseHand(h,age>HAND_GRACE);hands.list.delete(h.id);continue;
+    }
+    if (age>115) {
+      // Keep ownership through short occlusions, but never integrate a stale push.
+      if (h.grab) {
+        h.grab.v.set(0,0,0);h.grab.goal?.copy(h.grab.p);h.rebase=true;h.releaseAt=-Infinity;
+        const i=fl.indexOf(h.grab);if(i>=0){grip[i]=.85;kind[i]=1;}
+      }
+      continue;
+    }
+    h.pos.set(h.raw.x-offX,h.raw.y-offY-(h.idUV?depthBias(h.raw.z):0),h.raw.z);
+    h.tip.set(h.tipRaw.x-offX,h.tipRaw.y-offY-(h.idUV?depthBias(h.tipRaw.z):0),h.tipRaw.z);
+    const guarded=h.id!=='mouse' && faceGuarded(now);
+    if(guarded) {
+      h.stroke=h.poised=null;h.pushing=false;h.kick=0;h.releaseAt=-Infinity;
+      h.quietUntil=now+90;
+    }
+    if (!h.fist && h.grab) releaseHand(h,guarded);
+    const guided=h.idUV && settings.aimMode!=='sightline';
+    const valid=projectHand(h,h.point,guided);
+    if (!valid && !h.grab) {h.aimed=null;h.settledAt=0;continue;}
+    if (!valid) {
+      h.grab.goal?.copy(h.grab.p);h.grab.v.set(0,0,0);h.rebase=true;continue;
+    }
+    const minT=guided?0:_E.distanceTo(h.point?h.tip:h.pos);
+    const best=h.grab?-1:aimTarget(_E,_d,minT,h);
+    const hovered=best<0?null:fl[best];
+    if (h.pick && (h.pick.held || !fl.includes(h.pick) || now-h.pickTime>500)) h.pick=null;
+    // Only a confirmed pose may change the hover. Freeze the last selection
+    // while the fingers curl, even between two worker samples.
+    if (!h.fist && h.cue===h.pose && h.pose!=='neutral') {
+      if (hovered!==h.aimed || !h.settledAt) h.settledAt=now;
+      h.aimed=hovered;
+      if (hovered) {
+        h.aimedAt=now;
+        if (h.point) {h.pick=hovered; h.pickTime=now;}
+      }
+      if (h.pose==='open' && now-h.pickTime>155) h.pick=null;
+    }
+    if (h.fist && !h.grab && h.armed) {
+      const prior=h.aimed && now-h.aimedAt<185 && !h.aimed.held && fl.includes(h.aimed) ? h.aimed : null;
+      const chosen=h.pick || prior || hovered;
+      h.armed=false; h.pick=null; h.aimed=null; h.stroke=h.poised=null; h.settledAt=0;
+      if (chosen) {
+        h.grab=chosen;chosen.held=true;h.rebase=true;
+        chosen.a.set(0,0,0);
+      }
+    }
+    if (h.grab) {
+      const f=h.grab,i=fl.indexOf(f);
+      if (i<0) {releaseHand(h,true);continue;}
+      if (h.cue!=='open') carry(h,f,now,guarded,guided);
+      grip[i]=1.6;kind[i]=1;
+      if (nRing<fx.rings.length) showFx(fx.rings[nRing++],_pt,.017*sc,.93,.45,1.4,2.1);
+      continue;
+    }
+
+    const active=h.pose===h.cue && (h.point || h.pose==='open');
+    if (active && hovered) {
+      force.sel.f=hovered;
+      grip[best]=Math.max(grip[best],h.point?1.1:.9);kind[best]=h.point?2:0;
+    }
+    // A stationary hand, an unrecognised gesture and a just-opened hand are quiet.
+    const moving=active && now>=h.quietUntil && age<88;
+    let drive=0, hit=false;
+    if (moving) {
+      const n=guided?linkedSide(h,now):null;
+      const vz=n?(now-n.t<=135 && n.votes>=2?n.vz:0):h.vel.z;
+      const along=(guided?-vz:h.vel.dot(_d))+h.kick;
+      const dead=guided?.34:THRUST_DEAD;
+      if (Math.abs(along)>dead) drive=clamp(along-Math.sign(along)*dead,-2,2);
+      if (guided) _lat.set(h.motion.x*2*dims.hw,h.motion.y*2*dims.hh,0);
+      else _lat.copy(h.vel).addScaledVector(_d,-h.vel.dot(_d));
+      const sweep=Math.max(0,1-(guided?.47:.30)/Math.max(.001,_lat.length()));
+      // Commit once, at the start of a stroke. A fly-by over a row of shapes
+      // cannot collect more targets. Settle the hand briefly to push again.
+      if (Math.abs(drive)>.01 || (!h.point && sweep>0)) {
+        h.stillSince=0;
+        if (!h.stroke) h.stroke={target:h.kick>.1?hovered:(now-h.poisedAt<85?h.poised:null),start:now};
+        const target=h.stroke.target;
+        if (target && !target.held && (hovered===target || now-h.stroke.start<65)) {
+          hit=true;
+          target.a.addScaledVector(_d,PUSH*(h.point?.8:1)*drive*sc);
+          if(!h.point) target.a.addScaledVector(_lat,SWEEP*sweep);
+        }
+      } else {
+        if (h.stroke) {
+          if(!h.stillSince) h.stillSince=now;
+          if(now-h.stillSince>95) h.stroke=null;
+        }
+        if (!h.stroke && hovered && now-h.settledAt>=60) {h.poised=hovered;h.poisedAt=now;}
+      }
+    }
+    h.kick*=Math.exp(-dt/.08);
+    if (drive>.3 && !h.pushing && hit) {
+      h.pushing=true;
+      const wave=fx.waves[force.waveNext++%fx.waves.length];
+      wave.life=h.point?.6:1;wave.position.copy(_pt);wave.dir.copy(_d);
+    } else if (drive<.08) h.pushing=false;
+    if(nRing<fx.rings.length) {
+      const col=!active?[.67,.77,.97]:h.point?[1.5,1.7,1.9]:[1.8,1.04,.32];
+      showFx(fx.rings[nRing++],_pt,(hovered?.012:.019)*sc,active?.95:.45,...col);
+    }
+  }
+
+  for (let i = nRing; i < fx.rings.length; i++) fx.rings[i].visible = false;
+
+  // Halos, brightest first. Amber: under an open hand. Blue: held. White: the one a finger picked out.
+  let nHalo = 0;
+  for (let pass = 0; pass < fx.halos.length; pass++) {
+    let bi = -1, bv = 0.03;
+    for (let i = 0; i < fl.length; i++) if (grip[i] > bv) { bv = grip[i]; bi = i; }
+    if (bi < 0) break;
+    const k = kind[bi], f = fl[bi];
+    // A slim outline keeps the highlighted silhouette legible over the floor.
+    showFx(fx.halos[nHalo++], f.p, f.r * 5.0, Math.min(1, bv) * (k === 1 ? 0.83 + 0.065 * Math.sin(t * 5) : .88),
+      k === 1 ? .08 : k === 2 ? .78 : 1.12, k === 1 ? .92 : k === 2 ? .95 : .58, k === 1 ? 1.15 : k === 2 ? 1.08 : .17);
+    grip[bi] = 0;
+  }
+  for (let i = nHalo; i < fx.halos.length; i++) fx.halos[i].visible = false;
+
+  for (const wv of fx.waves) {
+    if (wv.life <= 0) { wv.visible = false; continue; }
+    wv.life -= dt / 0.65; wv.position.addScaledVector(wv.dir, 1.5 * sc * dt);
+    showFx(wv, wv.position, (0.05 + (1 - wv.life) * 0.24) * sc, Math.max(0, wv.life) * 0.7, 1.0, 0.8, 0.5);
+  }
+}
+
+window.addEventListener('pointerdown', (e) => { if (e.shiftKey && e.target === canvas) force.mouse.down = true; });
+window.addEventListener('pointerup', () => { force.mouse.down = false; });
+window.addEventListener('keyup', (e) => {
+  if (e.key === 'Shift') { force.mouse.on = false; force.mouse.down = false; force.mouse.point = false; force.mouse.reach = 1; }
+  else if (e.key === 'Control') force.mouse.point = false;
+});
+window.addEventListener('keydown', (e) => { if (e.key === 'Control' && force.mouse.on) force.mouse.point = true; });
+
+// ---------------------------------------------------------------------------
+// Frame loop
+// ---------------------------------------------------------------------------
+function animateWorld(t, dt) {
+  const c = dyn.planet;
+  c.rotation.x=.335+.066*Math.sin(t*.17);
+  c.rotation.z=.348+.052*Math.sin(t*.095);
+  c.position.y=Math.sin(t*.34)*.003*dims.sc;
+
+  stepPhysics(t, dt);
+}
+
+// The shapes float in still air: no gravity, light drag, and they bounce off the walls, the floor, the ceiling,
+// an unseen pane across the far opening, the planet, and each other. Whatever the Force wants is accumulated
+// in each shape's `a` (an acceleration) before this runs. Sub-stepped so a hard throw cannot tunnel through.
+const _n = new THREE.Vector3(), _q = new THREE.Quaternion(), _axis = new THREE.Vector3();
+const BOUNCE = 0.62, V_MAX = 2.4;
+function stepPhysics(t, dt) {
+  const { hw, hh, D, sc } = dims, fl = dyn.floaters, c = dyn.planet.position, heroR = dyn.planet.scale.x;
+  const steps = clamp(Math.ceil(dt / 0.006), 1, 8), h = dt / steps;
+  const drag = Math.exp(-0.5 * h), spinDrag = Math.exp(-0.22 * h), zFront = 0.10 * sc;
+  for (let s = 0; s < steps; s++) {
+    for (const f of fl) {
+      // Apply the damped spring inside each small physics step. An acceleration
+      // computed once per display frame could overshoot during a render hitch.
+      if (f.held && f.goal) {
+        f.v.addScaledVector(_n.subVectors(f.goal,f.p),GRAB_K*h).multiplyScalar(1/(1+GRAB_C*h+GRAB_K*h*h));
+      } else f.v.addScaledVector(f.a,h);
+      f.v.y += Math.sin(t * f.rate + f.phase) * f.lift * h;              // the faintest breathing, so nothing is ever dead still
+      f.v.multiplyScalar(drag);
+      const sp = f.v.length(), cap = V_MAX * sc;
+      if (sp > cap) f.v.multiplyScalar(cap / sp);
+      f.p.addScaledVector(f.v, h);
+      const p = f.p, v = f.v, r = f.r;
+      if (p.x < -hw + r) { p.x = -hw + r; if (v.x < 0) { v.x *= -BOUNCE; f.w.z += v.y * 6; } }
+      else if (p.x > hw - r) { p.x = hw - r; if (v.x > 0) { v.x *= -BOUNCE; f.w.z -= v.y * 6; } }
+      if (p.y < -hh + r) { p.y = -hh + r; if (v.y < 0) { v.y *= -BOUNCE; f.w.x += v.z * 6; } }
+      else if (p.y > hh - r) { p.y = hh - r; if (v.y > 0) { v.y *= -BOUNCE; f.w.x -= v.z * 6; } }
+      if (p.z < -D + r) { p.z = -D + r; if (v.z < 0) v.z *= -BOUNCE; }
+      else if (p.z > zFront) { p.z = zFront; if (v.z > 0) v.z *= -BOUNCE; }
+      // the globe is solid, while the rings are dust
+      _n.subVectors(p, c); const dc = _n.length(), minc = heroR + r;
+      if (dc < minc && dc > 1e-6) { _n.multiplyScalar(1 / dc); p.addScaledVector(_n, minc - dc);
+        const vn = v.dot(_n); if (vn < 0) v.addScaledVector(_n, -(1 + BOUNCE) * vn); }
+    }
+    for (let i = 0; i < fl.length; i++) for (let j = i + 1; j < fl.length; j++) {
+      const A = fl[i], B = fl[j];
+      // A deliberate carry can pass over its neighbours. Restore the normal
+      // collision response as soon as the object is dropped or thrown.
+      if (A.held || B.held) continue;
+      _n.subVectors(B.p, A.p); const d2 = _n.lengthSq(), min = A.r + B.r;
+      if (d2 >= min * min || d2 < 1e-12) continue;
+      const d = Math.sqrt(d2); _n.multiplyScalar(1 / d);
+      const ma = A.mass, mb = B.mass, inv = 1 / (ma + mb), overlap = min - d;
+      A.p.addScaledVector(_n, -overlap * mb * inv); B.p.addScaledVector(_n, overlap * ma * inv);
+      const rel = (B.v.x - A.v.x) * _n.x + (B.v.y - A.v.y) * _n.y + (B.v.z - A.v.z) * _n.z;
+      if (rel < 0) {                                                   // closing: trade momentum along the line of centres
+        const jn = -(1 + 0.8) * rel * ma * mb * inv;
+        A.v.addScaledVector(_n, -jn / ma); B.v.addScaledVector(_n, jn / mb);
+        A.w.x += _n.z * rel * 8; A.w.y -= _n.x * rel * 8; B.w.x -= _n.z * rel * 8; B.w.y += _n.x * rel * 8;
+      }
+    }
+  }
+  for (const f of fl) {
+    f.a.set(0, 0, 0);
+    f.w.multiplyScalar(Math.pow(spinDrag, steps)).clampLength(0, 14);
+    const wl = f.w.length();
+    if (wl > 1e-4) { _q.setFromAxisAngle(_axis.copy(f.w).multiplyScalar(1 / wl), wl * dt); f.m.quaternion.premultiply(_q); }
+    f.m.position.copy(f.p);
+  }
+}
+function resetShapes() {
+  roomDirty=true;
+  clearHandTargets();
+  for(const f of dyn.floaters) {
+    f.p.copy(f.home); f.m.position.copy(f.p); f.v.set(0,0,0); f.a.set(0,0,0);
+    f.held=false; f.goal=null;
+  }
+}
+
+// Resolution governor. Rendering starts at full native resolution. If frames
+// run long the render scale steps down, but each step is a trial: if fewer
+// pixels did not buy back frame time, the bottleneck is not the GPU's fill
+// rate (a throttled tab, a 30 Hz display, the face model) and the step is
+// undone. Sharpness is never traded away for nothing.
+const gov = { acc: 0, n: 0, best: 1 / 60, slow: 0, fast: 0, ceiling: SCALE_MAX, warm: 2.5, trial: null, locked: false };
+function setScale(s) { renderScale = s; applySize(); gov.slow = gov.fast = 0; gov.warm = 0.6; }
+function govern(dt) {
+  if (dt > 1.0 || document.hidden) return;                 // tab was parked, not slow
+  if (gov.warm > 0) { gov.warm -= dt; return; }            // ignore compile / reallocation hitches
+  gov.acc += dt; gov.n++;
+  if (gov.acc < 0.75) return;
+  const avg = gov.acc / gov.n; gov.acc = 0; gov.n = 0;
+  stats.fps = 1 / avg; stats.ms = avg * 1000;
+  if (gov.trial) {                                         // judge the last step-down
+    const { from, before } = gov.trial; gov.trial = null;
+    if (avg > before * 0.92) { gov.locked = true; setScale(from); return; }
+    gov.ceiling = from * 0.999;
+  }
+  gov.best = Math.min(gov.best, avg);                      // converges on the display's refresh period
+  if (avg > gov.best * 1.22) { gov.slow++; gov.fast = 0; } else { gov.fast++; gov.slow = 0; }
+  if (gov.slow >= 2 && renderScale > SCALE_MIN && !gov.locked) {
+    gov.trial = { from: renderScale, before: avg };
+    setScale(Math.max(SCALE_MIN, renderScale * 0.82));
+  } else if (gov.fast >= 8 && renderScale < gov.ceiling * 0.95) {
+    setScale(Math.min(gov.ceiling * 0.95, renderScale / 0.9));
+  }
+}
+
+let hudT = 0;
+function drawHud(now) {
+  if (now - hudT < 250) return;
+  const span = (now - stats.hzT) / 1000;
+  if (span >= 1) { stats.hz = stats.samples / span; stats.camHz = stats.frames / span; stats.samples = stats.frames = 0; stats.hzT = now;
+    hands.hz = hands.frames / span; hands.frames = 0; }
+  hudT = now;
+  refreshReachStatus(now);
+  const hs = [...hands.list.values()].map(h => {
+    const state = now-h.seen>115 ? 'looking' : h.grab ? 'holding' :
+      h.point ? (h.aimed?'picked':'pointing') : h.fist ? 'open to retry' :
+      h.pose==='neutral'?'relax fingers':h.aimed?'ready to grab':'open';
+    return h.id+' '+state;
+  });
+  const handLine = !track.running ? (force.mouse.on?'hand: mouse':'camera off') : hands.where === 'off' ? (hands.error ? `hands off (${hands.error})` : (force.mouse.on ? 'hand: mouse' : 'hands: not started'))
+    : `hands ${hands.hz.toFixed(0)} Hz ${hands.ms.toFixed(1)} ms (${hands.where})   ${hs.length ? '' + hs.join(' · ') + '' : 'none in view'}`;
+  const mm = (v) => (v * 1000).toFixed(0).padStart(5);
+  const seen = now - track.lastSeen < 400;
+  const state = track.mode === 'face' ? (seen ? 'tracking' : (track.locked ? 'face lost' : 'looking for a face')) : track.mode;
+  const badge=$('status');
+  const status=force.mouse.on?'Mouse control':opening?'Starting camera…':track.mode==='mouse'?'Mouse view · M to exit':!track.running?'Camera off':
+    hands.error && !hands.ready?'Hand tracking unavailable':
+    bino.phase==='near'||bino.phase==='far'?'Calibrating stereo':
+    recovery.phase==='hold'?'View held · waiting for face':
+    recovery.phase==='return'?'Resuming tracking':
+    !seen?(track.locked?'Face lost · view paused':'Looking for face'):
+    hs.length?hs.join(' · '):'Tracking · show your palm';
+  const mode=bino.phase==='live'?'Stereo · ':'';
+  if (badge.textContent!==mode+status) badge.textContent=mode+status;
+  badge.classList.toggle('ready',seen && track.running && !opening);
+  const size = uMainRes.value;
+  hud.textContent =
+    `${stats.fps.toFixed(0)} fps  ${stats.ms.toFixed(1)} ms   ${size.x}×${size.y} (${Math.round(renderScale * 100)}%)\n` +
+    `camera ${stats.camHz.toFixed(0)} Hz   face found ${stats.hz.toFixed(0)} Hz   model ${stats.inferMs.toFixed(1)} ms ${stats.delegate}\n` +
+    `eye x${mm(eye.x)} y${mm(eye.y)} z${mm(eye.z)} mm   ${state}\n` +
+    `${handLine}\n` +
+    (reachSource.value?"side "+reachNote.textContent+"\n":"") +
+    `window ${(dims.hw * 2000).toFixed(0)} × ${(dims.hh * 2000).toFixed(0)} mm` +
+    (LITE ? `\nlite mode${SOFTWARE_GL ? ' · no GPU: software rendering' : ''}` : '');
+  // ?diag=1 mirrors the vitals into the window title, so they can be read
+  // from the taskbar (or by a script) without opening dev tools.
+  if (DIAG) document.title = `Parallax | ${stats.fps.toFixed(0)} fps ${stats.ms.toFixed(1)} ms | ${size.x}x${size.y} ${Math.round(renderScale * 100)}% | ${GL_SHORT}${LITE ? ' LITE' : ''} | ${state} cam ${stats.camHz.toFixed(0)} Hz face ${stats.hz.toFixed(0)} Hz ${stats.inferMs.toFixed(1)} ms | hands ${hands.where} ${hands.hz.toFixed(0)} Hz ${hands.ms.toFixed(1)} ms: ${hs.length ? hs.join(', ') : 'none'}${force.sel.f ? ' | one picked' : ''}`;
+}
+
+// One full frame: the mirror pass, then the view through the glass.
+function renderOnce(dt) {
+  const { hw, hh } = dims;
+  renderer.shadowMap.needsUpdate = true;                   // once per frame, shared by both passes below
+  if (!LITE) {
+    // The floor's mirror image: eye and window both reflected in y = -hh.
+    setOffAxis(mirrorCam, eye.x, -2 * hh - eye.y, eye.z, -hw, hw, -3 * hh, -hh);
+    dyn.floor.visible = false; dyn.dust.visible = false;
+    renderer.setRenderTarget(mirrorRT);
+    renderer.render(scene, mirrorCam);
+    renderer.setRenderTarget(null);
+    dyn.floor.visible = true; dyn.dust.visible = true;
+  }
+  setOffAxis(camera, eye.x, eye.y, eye.z, -hw, hw, -hh, hh);
+  composer.render(dt);                                     // + bloom + tone mapping
+}
+
+// Keep reading camera frames and inputs while the room is paused. There
+// is no catch-up time to simulate when tracking resumes.
+let roomDirty=true, wasLive=false;
+canvas.addEventListener('webglcontextrestored',()=>{roomDirty=true});
+window.addEventListener('blur',()=>{Object.assign(force.mouse,{on:false,down:false,point:false})});
+function roomActive(now){
+  if(track.mode==='mouse'||force.mouse.on)return true;
+  if(!track.running||track.mode!=='face'||bino.phase==='near'||bino.phase==='far')return false;
+  if(track.locked)return recovery.phase!=='hold';
+  // Before the first face match, a tracked palm can still aim and grab.
+  for(const h of hands.list.values())if(h.idUV && now-h.seen<115)return true;
+  return false;
+}
+function pauseRoom(now){
+  if(wasLive){
+    resetReachLink();
+    roomDirty=true;
+    force.sel.f=null;
+    for(const m of [...fx.waves,...fx.halos,...fx.rings])m.visible=false;
+    for(const wave of fx.waves)wave.life=0;
+  }
+  // Allow releases and expire old hands, without simulating motion or
+  // interpreting a reacquired fist as a throw.
+  for(const [id,h] of hands.list){
+    const expired=id==='mouse'||now-h.seen>gripGrace(h);
+    if(expired){
+      if(h.grab&&h.idUV)hands.requireOpen=true;
+      releaseHand(h,true);hands.list.delete(id);continue;
+    }
+    h.aimed=h.pick=h.stroke=h.poised=null;h.pushing=false;h.kick=0;h.releaseAt=-Infinity;
+    if(!h.fist)releaseHand(h,true);
+    else if(h.grab){
+      h.grab.v.set(0,0,0);h.grab.goal?.copy(h.grab.p);h.rebase=true;
+    }else h.armed=false;
+  }
+}
+let lastT = performance.now(), lastOffsetCheck = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dtRaw = (now - lastT) / 1000; lastT = now;
+  const dt = Math.min(0.05, dtRaw);
+
+  if (track.running && !video.requestVideoFrameCallback && video.currentTime !== lastVideoTime) {
+    lastVideoTime = video.currentTime; processVideoFrame();
+  }
+  if (now - lastOffsetCheck > 1000) { lastOffsetCheck = now; const { hw, hh } = dims; computeViewport(); if (hw !== dims.hw || hh !== dims.hh) scheduleRebuild(); }
+
+  updateEye(now, Math.min(0.5, dtRaw));                   // real elapsed time: tracking must not slow down with the frame rate
+  const live=roomActive(now);
+  if(live){
+    uTime.value+=dt;
+    updateForce(now, dt);
+    animateWorld(uTime.value, dt);
+  }else pauseRoom(now);
+  wasLive=live;
+
+  if(live || roomDirty){
+    renderOnce(live?dt:0);roomDirty=false;
+    if(live)govern(dtRaw);
+  }
+  drawHud(now);
+}
+
+// ---------------------------------------------------------------------------
+// Go
+// ---------------------------------------------------------------------------
+renderer.shadowMap.autoUpdate = false;
+computeViewport();
+applySize();
+buildEnvironment();
+buildVista();
+buildWorld();
+if (SOFTWARE_GL) $('nogpu').hidden = false;
+
+// Debug / test hooks (console: __parallax). bench() renders n frames back to
+// back and waits for the GPU, giving true cost per frame with vsync out of the
+// picture.
+window.__parallax = {
+  eye, track, stats, dims, settings, gov, renderer, scene, GL_NAME, SOFTWARE_GL, LITE,
+  reach,acceptSide,readSideHands,matchReach,linkedSide,resetReachLink,closeReach,releaseHand,
+  binocular:bino, stereo:stereoMath, onFaceSample, onFaceMiss, updateEye, setScale, OneEuro,
+  dyn, hands, force, fx, feedHand, onHands, packHands, handWorkerMain, startHands, updateForce, stepPhysics, resetShapes,
+  get renderScale() { return renderScale; },
+  bench(n = 60) {
+    const gl = renderer.getContext(), px = new Uint8Array(4);
+    renderOnce(0.016); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    const t0 = performance.now();
+    for (let i = 0; i < n; i++) renderOnce(0.016);
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    return (performance.now() - t0) / n;
+  },
+};
+requestAnimationFrame(frame);
+
+</script>
+</body>
+</html>
