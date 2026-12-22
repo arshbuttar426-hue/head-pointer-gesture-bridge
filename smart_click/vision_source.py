@@ -10,6 +10,7 @@ import Quartz
 import Vision
 
 from .config import Settings
+from .detection_priors import nose_in_face_box
 from .events import FrameSignals
 
 EPS = 1e-6
@@ -95,7 +96,7 @@ def _span(region) -> Tuple[float, float]:
     return max(xs) - min(xs), max(ys) - min(ys)
 
 
-def _empty(timestamp_ms: float) -> FrameSignals:
+def _empty(timestamp_ms: float, *, frame_luma: float = 0.0, enhanced: bool = False) -> FrameSignals:
     return FrameSignals(
         timestamp_ms=timestamp_ms,
         left_open=True,
@@ -104,7 +105,32 @@ def _empty(timestamp_ms: float) -> FrameSignals:
         right_visible=False,
         mouth_open=False,
         face_found=False,
+        frame_luma=frame_luma,
+        enhanced=enhanced,
+        detection_source="none",
     )
+
+
+def frame_luma(frame) -> float:
+    if frame is None or getattr(frame, "size", 0) == 0:
+        return 0.0
+    gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+    return float(np.mean(gray))
+
+
+def enhance_for_detection(frame, clip_limit: float = 2.0, tile_grid: int = 8):
+    """Boost contrast for low light; returns BGR image."""
+    lab = cv2.cvtColor(frame, cv2.COLOR_BGR2LAB)
+    size = max(1, int(tile_grid))
+    clahe = cv2.createCLAHE(clipLimit=float(clip_limit), tileGridSize=(size, size))
+    luma, a_channel, b_channel = cv2.split(lab)
+    lab = cv2.merge((clahe.apply(luma), a_channel, b_channel))
+    return cv2.cvtColor(lab, cv2.COLOR_LAB2BGR)
+
+
+def _bbox_area(observation) -> float:
+    bbox = observation.boundingBox()
+    return max(0.0, float(bbox.size.width)) * max(0.0, float(bbox.size.height))
 
 
 class VisionFrameSource:
@@ -143,16 +169,7 @@ class VisionFrameSource:
         self._failures = 0
         self.reopens += 1
 
-    def read(self) -> FrameSignals:
-        now = time.monotonic() * 1000.0
-        ok, frame = self.capture.read()
-        if not ok or frame is None:
-            self._failures += 1
-            if self._failures >= self.REOPEN_AFTER_FAILURES:
-                self._reopen()
-            return _empty(now)
-        self._failures = 0
-
+    def _detect(self, frame, now: float, *, enhanced: bool, luma: float) -> FrameSignals | None:
         height, width = frame.shape[:2]
         rgba = cv2.cvtColor(frame, cv2.COLOR_BGR2BGRA)
         provider = Quartz.CGDataProviderCreateWithData(
@@ -160,8 +177,7 @@ class VisionFrameSource:
         )
         color_space = Quartz.CGColorSpaceCreateDeviceRGB()
         bitmap_info = (
-            Quartz.kCGBitmapByteOrder32Little
-            | Quartz.kCGImageAlphaPremultipliedFirst
+            Quartz.kCGBitmapByteOrder32Little | Quartz.kCGImageAlphaPremultipliedFirst
         )
         cg_image = Quartz.CGImageCreate(
             width,
@@ -177,7 +193,7 @@ class VisionFrameSource:
             Quartz.kCGRenderingIntentDefault,
         )
         if cg_image is None:
-            return _empty(now)
+            return None
 
         handler = Vision.VNImageRequestHandler.alloc().initWithCGImage_options_(
             cg_image, None
@@ -185,12 +201,12 @@ class VisionFrameSource:
         success, _ = handler.performRequests_error_([self.request], None)
         observations = self.request.results() if success else None
         if not observations:
-            return _empty(now)
+            return None
 
-        observation = observations[0]
+        observation = max(observations, key=_bbox_area)
         landmarks = observation.landmarks()
         if landmarks is None:
-            return _empty(now)
+            return None
 
         all_points = landmarks.allPoints()
         face_points = tuple(_points(all_points)) if all_points is not None else ()
@@ -206,7 +222,6 @@ class VisionFrameSource:
 
         nose = _nose_tip(landmarks)
         if nose is not None:
-            # Region points are box-normalized; lift them into image space.
             nose_x = float(bbox.origin.x) + nose[0] * face_width_norm
             nose_y = float(bbox.origin.y) + nose[1] * face_height_norm
         else:
@@ -222,11 +237,19 @@ class VisionFrameSource:
 
         yaw_deg = math.degrees(_number(observation.yaw()))
         pitch_deg = math.degrees(_number(observation.pitch()))
-        confidence = _number(observation.faceCaptureQuality(), 1.0)
+        roll_raw = observation.roll()
+        roll_deg = math.degrees(_number(roll_raw)) if roll_raw is not None else 0.0
+
+        quality_raw = observation.faceCaptureQuality()
+        confidence_known = quality_raw is not None
+        confidence = _number(quality_raw, 0.0)
         blink_score = _number(observation.blinkScore())
 
-        yaw_ok = abs(yaw_deg) <= self.settings.max_yaw_deg
-        quality_ok = confidence >= self.settings.min_face_quality
+        yaw_abs = abs(yaw_deg)
+        yaw_ok = yaw_abs <= self.settings.max_yaw_deg
+        pointing_yaw_ok = yaw_abs <= self.settings.max_pointing_yaw_deg
+        quality_ok = (not confidence_known) or confidence >= self.settings.min_face_quality
+
         left_visible = (
             yaw_ok
             and quality_ok
@@ -244,17 +267,23 @@ class VisionFrameSource:
             left_open = False
             right_open = False
 
+        nose_ok = nose is not None and nose_in_face_box(nose[0], nose[1])
+        nose_visible = nose_ok and quality_ok and pointing_yaw_ok
+        ears_visible = ears is not None and quality_ok and pointing_yaw_ok
+
         return FrameSignals(
             timestamp_ms=now,
             left_open=left_open,
             right_open=right_open,
             left_visible=left_visible,
             right_visible=right_visible,
-            mouth_open=mouth_ratio > self.settings.mouth_open_min,
+            mouth_open=mouth_ratio > self.settings.mouth_open_min and quality_ok,
             yaw_deg=yaw_deg,
             pitch_deg=pitch_deg,
+            roll_deg=roll_deg,
             blink_score=blink_score,
             face_confidence=confidence,
+            face_confidence_known=confidence_known,
             left_eye_ratio=left_ratio,
             right_eye_ratio=right_ratio,
             mouth_ratio=mouth_ratio,
@@ -266,10 +295,37 @@ class VisionFrameSource:
             face_points=face_points,
             nose_x=nose_x,
             nose_y=nose_y,
-            nose_visible=nose is not None and quality_ok,
+            nose_visible=nose_visible,
             ear_right_x=ear_right[0],
             ear_right_y=ear_right[1],
             ear_left_x=ear_left[0],
             ear_left_y=ear_left[1],
-            ears_visible=ears is not None and quality_ok,
+            ears_visible=ears_visible,
+            frame_luma=luma,
+            enhanced=enhanced,
+            detection_source="vision",
         )
+
+    def read(self) -> FrameSignals:
+        now = time.monotonic() * 1000.0
+        ok, frame = self.capture.read()
+        if not ok or frame is None:
+            self._failures += 1
+            if self._failures >= self.REOPEN_AFTER_FAILURES:
+                self._reopen()
+            return _empty(now)
+        self._failures = 0
+
+        luma = frame_luma(frame)
+        signal = self._detect(frame, now, enhanced=False, luma=luma)
+        if signal is None and luma <= self.settings.low_light_luma:
+            enhanced = enhance_for_detection(
+                frame,
+                clip_limit=self.settings.enhance_clip_limit,
+                tile_grid=self.settings.enhance_tile_grid,
+            )
+            signal = self._detect(enhanced, now, enhanced=True, luma=luma)
+
+        if signal is None:
+            return _empty(now, frame_luma=luma, enhanced=False)
+        return signal

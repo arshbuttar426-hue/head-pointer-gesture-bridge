@@ -6,3 +6,11 @@ __pycache__/
 # Personal calibration / recorded samples
 calibration.json
 guide_samples.json
+
+# Raw open datasets and personal detection captures
+datasets/wflw/
+datasets/coco_wholebody/
+datasets/*/*.tar
+datasets/*/*.zip
+datasets/*/*.part
+*.jsonl

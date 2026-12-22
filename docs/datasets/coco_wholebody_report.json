@@ -1,0 +1,62 @@
+{
+  "dataset": "COCO-WholeBody v1.0 val annotations",
+  "license": "CC BY 4.0-style annotations; repo states research/non-commercial + commercial contact; images Flickr terms",
+  "valid_faces": 2011,
+  "nose_tip_norm_x": {
+    "n": 2011,
+    "p1": -0.0599,
+    "p5": -0.0041,
+    "p50": 0.4633,
+    "p95": 0.9086,
+    "p99": 0.977
+  },
+  "nose_tip_norm_y": {
+    "n": 2011,
+    "p1": 0.1994,
+    "p5": 0.2806,
+    "p50": 0.4063,
+    "p95": 0.5716,
+    "p99": 0.6844
+  },
+  "nose_visible_fraction": 1.0,
+  "eye_aspect_ratio": {
+    "n": 3697,
+    "p1": 0.0076,
+    "p5": 0.0398,
+    "p50": 0.2537,
+    "p95": 0.4427,
+    "p99": 0.6384
+  },
+  "mouth_open_ratio": {
+    "n": 2003,
+    "p1": 0.1341,
+    "p5": 0.1818,
+    "p50": 0.3493,
+    "p95": 1.0392,
+    "p99": 1.8939
+  },
+  "eye_sep_over_face_width": {
+    "n": 2011,
+    "p1": 0.0517,
+    "p5": 0.0982,
+    "p50": 0.2214,
+    "p95": 0.2857,
+    "p99": 0.313
+  },
+  "nose_offset_over_eye_sep": {
+    "n": 2011,
+    "p1": -2.5517,
+    "p5": -1.2836,
+    "p50": 0.0125,
+    "p95": 1.1329,
+    "p99": 2.3281
+  },
+  "face_diagonal_px": {
+    "n": 2011,
+    "p1": 14.0305,
+    "p5": 17.75,
+    "p50": 44.9085,
+    "p95": 154.3265,
+    "p99": 259.2424
+  }
+}

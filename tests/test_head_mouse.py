@@ -116,6 +116,30 @@ class HeadMouseTests(unittest.TestCase):
         ndc = mouse.update(signal(0.5, 0.38))
         self.assertAlmostEqual(ndc[1], -1.0)
 
+    def test_dropout_is_held_briefly(self):
+        settings = Settings(nose_hold_ms=200)
+        mouse = HeadMouse(settings)
+        self.assertIsNotNone(mouse.update(signal(0.5, 0.5, 0.0)))
+        # missing nose within hold window -> last position held
+        missing = FrameSignals(
+            timestamp_ms=100.0,
+            left_open=True, right_open=True, left_visible=True, right_visible=True,
+            mouth_open=False, face_found=True, nose_visible=False, nose_x=0.9, nose_y=0.9,
+        )
+        ndc = mouse.update(missing)
+        self.assertIsNotNone(ndc)
+        self.assertAlmostEqual(ndc[0], 0.0, places=2)
+
+    def test_large_jump_is_rejected(self):
+        settings = Settings(nose_hold_ms=200, max_nose_jump=0.05)
+        mouse = HeadMouse(settings)
+        mouse.update(signal(0.5, 0.5, 0.0))
+        # impossible jump -> hold previous
+        ndc = mouse.update(signal(0.9, 0.9, 40.0))
+        self.assertIsNotNone(ndc)
+        self.assertAlmostEqual(ndc[0], 0.0, places=1)
+        self.assertAlmostEqual(ndc[1], 0.0, places=1)
+
     def test_bad_landmark_is_ignored(self):
         mouse = HeadMouse(Settings())
         self.assertIsNone(mouse.update(signal(float("nan"), 0.5)))

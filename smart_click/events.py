@@ -20,8 +20,10 @@ class FrameSignals:
     mouth_open: bool
     yaw_deg: float = 0.0
     pitch_deg: float = 0.0
+    roll_deg: float = 0.0
     blink_score: float = 0.0
-    face_confidence: float = 1.0
+    face_confidence: float = 0.0
+    face_confidence_known: bool = False
     left_eye_ratio: float = 0.0
     right_eye_ratio: float = 0.0
     mouth_ratio: float = 0.0
@@ -41,6 +43,9 @@ class FrameSignals:
     ear_left_x: float = 0.5
     ear_left_y: float = 0.5
     ears_visible: bool = False
+    frame_luma: float = 0.0
+    enhanced: bool = False
+    detection_source: str = "none"
 
     @property
     def eyes_usable(self) -> bool:

@@ -129,6 +129,23 @@ tests/                   181 unit tests (pure-Python, CI-safe)
 - **Gated actions:** yaw/face-quality/eye-visibility gates + hold frames + cooldowns to prevent hidden-eye false clicks.
 - **Local-only:** frames never leave the machine. `calibration.json` / `guide_samples.json` are personal and gitignored.
 
+## Detection data & tuning (open datasets)
+
+Detection-first, no gestures added. Open-license facial-landmark datasets drive geometry guards:
+
+- **WFLW** (98 pts; large pose / illumination / occlusion / blur / expression / makeup) — CC BY-NC 4.0.
+- **COCO-WholeBody v1.0 val** (68 face pts) — CC BY 4.0-style annotations (research/non-commercial + commercial contact; images not fetched).
+- Reports in [`docs/datasets/`](docs/datasets/README.md); priors in `smart_click/detection_priors.py` (nose box bounds + face-size-scaled jump guard).
+- Only datasets with verified open terms are fetched; AFLW2000-3D/300W-LP/MERL-RAV/COFW are excluded for missing open licenses.
+
+Record your own hard cases and evaluate detection:
+```sh
+python3 scripts/fetch_datasets.py --list
+python3 scripts/analyze_wflw.py && python3 scripts/analyze_datasets.py
+python3 main.py --mode camera --dry-run --hud --record-jsonl hard_cases.jsonl
+python3 scripts/eval_detection.py hard_cases.jsonl
+```
+
 ## Notes / limits
 
 - macOS only (Quartz/Vision/AppKit). Camera access requires the terminal/Python to be granted permission.

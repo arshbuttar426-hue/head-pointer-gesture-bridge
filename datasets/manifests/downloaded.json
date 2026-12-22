@@ -1,0 +1,18 @@
+[
+  {
+    "name": "wflw_annotations",
+    "path": "datasets/wflw/wflw_annotations.tar",
+    "url": "https://download.openmmlab.com/mmpose/datasets/wflw_annotations.tar",
+    "license": "CC BY-NC 4.0 (extended WFLW; opentrack/neuralnet-tracker-traincode/license.md). Non-commercial research only.",
+    "sha256": "ac109445d5f9b03d035e096e94ffc9933cf47db1d37f8efb6f7ce3d5e5bca89c",
+    "bytes": 40835584
+  },
+  {
+    "name": "coco_wholebody_val",
+    "path": "datasets/coco_wholebody/coco_wholebody_val_v1.0.json",
+    "url": "https://drive.google.com/uc?export=download&id=1N6VgwKnj8DeyGXCvp1eYgNbRmw6jdfrb",
+    "license": "COCO-WholeBody annotations: CC BY 4.0-style with repo research/non-commercial + commercial contact; images Flickr terms. Review before commercial use.",
+    "sha256": "f8272e9c12f3a42457033ebc75da1167546edf1be5e2ffaf586d6ee97541ff6e",
+    "bytes": 132970317
+  }
+]

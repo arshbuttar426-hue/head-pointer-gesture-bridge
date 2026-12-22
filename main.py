@@ -650,6 +650,11 @@ def run_camera(args, settings: Settings) -> None:
             flush=True,
         )
 
+    record_file = None
+    if getattr(args, "record_jsonl", None):
+        record_file = args.record_jsonl.open("w", encoding="utf-8")
+        print(f"recording detection signals to {args.record_jsonl}", flush=True)
+
     print("camera watcher running; Ctrl-C to stop", flush=True)
     frame = 0
     previous = time.monotonic()
@@ -660,6 +665,14 @@ def run_camera(args, settings: Settings) -> None:
             previous = now
 
             signal = source.read()
+            if record_file is not None:
+                from dataclasses import asdict
+                import json as _json
+
+                row = asdict(signal)
+                row["eyes_usable"] = signal.eyes_usable
+                record_file.write(_json.dumps(row) + "\n")
+                record_file.flush()
             diagnostics.frame(
                 now * 1000.0,
                 camera_frame=True,
@@ -686,17 +699,14 @@ def run_camera(args, settings: Settings) -> None:
                     _log_pose(eye, settings, point_source, args.stereo)
                 if args.hud:
                     pointer = point_source.read()
-                    advance = (
-                        head_mouse.advance_ndc
-                        if head_mouse is not None and head_mouse.advance_ndc
-                        else (0.0, 0.0)
-                    )
                     print(
                         f"[hud] {diagnostics.summary()} "
-                        f"pointer={pointer[0]:.0f},{pointer[1]:.0f} "
-                        f"head={head_state.state} "
-                        f"lead={settings.cursor_predict_ms:.0f}ms "
-                        f"advance=({advance[0]:+.3f},{advance[1]:+.3f})",
+                        f"ptr={pointer[0]:.0f},{pointer[1]:.0f} "
+                        f"head={head_state.state} yaw={signal.yaw_deg:+.0f} pitch={signal.pitch_deg:+.0f} "
+                        f"nose={'ok' if signal.nose_visible else '-'} "
+                        f"eyes={'ok' if signal.eyes_usable else '-'} mouth={signal.mouth_ratio:.2f} "
+                        f"luma={signal.frame_luma:.0f}{'*' if signal.enhanced else ''} "
+                        f"q={signal.face_confidence:.2f}{'?' if not signal.face_confidence_known else ''}",
                         flush=True,
                     )
             frame += 1
@@ -705,6 +715,8 @@ def run_camera(args, settings: Settings) -> None:
         print("stopped")
     finally:
         source.release()
+        if record_file is not None:
+            record_file.close()
 
 
 def run_parallax(args) -> None:
@@ -760,6 +772,12 @@ def main() -> None:
         help="Forward guess lead in milliseconds (0 turns it off).",
     )
     parser.add_argument("--hud", action="store_true")
+    parser.add_argument(
+        "--record-jsonl",
+        type=Path,
+        default=None,
+        help="Save per-frame detection signals for offline evaluation.",
+    )
     parser.add_argument("--stereo", action="store_true")
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--fit-only", action="store_true")

@@ -60,6 +60,14 @@ class Settings:
     camera_index: int = 0
     target_fps: int = 30
 
+    # Detection robustness.
+    low_light_luma: float = 55.0
+    enhance_clip_limit: float = 2.0
+    enhance_tile_grid: int = 8
+    nose_hold_ms: float = 180.0
+    max_nose_jump: float = 0.18
+    max_pointing_yaw_deg: float = 55.0
+
     # Ported from Lukeelston/parallax
     screen_width_mm: float = 600.0
     screen_height_mm: float = 340.0
@@ -134,6 +142,13 @@ class Settings:
         self.mouth_cooldown_ms = max(0, self.mouth_cooldown_ms)
         self.camera_index = max(0, self.camera_index)
         self.target_fps = _clamp(self.target_fps, 1, 240)
+
+        self.low_light_luma = _clamp(self.low_light_luma, 0.0, 255.0)
+        self.enhance_clip_limit = _clamp(self.enhance_clip_limit, 0.1, 10.0)
+        self.enhance_tile_grid = _clamp(self.enhance_tile_grid, 1, 32)
+        self.nose_hold_ms = _clamp(self.nose_hold_ms, 0.0, 2000.0)
+        self.max_nose_jump = _clamp(self.max_nose_jump, 0.01, 1.0)
+        self.max_pointing_yaw_deg = _clamp(self.max_pointing_yaw_deg, 1.0, 90.0)
 
         self.screen_width_mm = max(1.0, self.screen_width_mm)
         self.screen_height_mm = max(1.0, self.screen_height_mm)

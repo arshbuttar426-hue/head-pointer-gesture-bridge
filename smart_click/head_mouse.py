@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Optional, Tuple
 
 from .config import Settings
+from .detection_priors import nose_jump_limit
 from .events import FrameSignals
 from .parallax_math import OneEuro, clamp
 
@@ -118,6 +119,8 @@ class HeadMouse:
         self._last_t: Optional[float] = None
         self._prev_x = 0.0
         self._prev_y = 0.0
+        self._last_good_t: Optional[float] = None
+        self._held_nose: Optional[Tuple[float, float]] = None
 
     def reset(self) -> None:
         self.fx.reset()
@@ -132,6 +135,8 @@ class HeadMouse:
         self.vel_y = 0.0
         self.advance_ndc = None
         self._last_t = None
+        self._last_good_t = None
+        self._held_nose = None
 
     def recenter(self) -> None:
         """Take the current nose as neutral and keep the learned travel."""
@@ -187,17 +192,42 @@ class HeadMouse:
         velocity times the lead time. The lead is capped in screen space, so a
         fast head jerk cannot fling the pointer across the screen.
         """
-        if not (signal.face_found and signal.nose_visible):
-            return None
-        if not (math.isfinite(signal.nose_x) and math.isfinite(signal.nose_y)):
-            # A broken landmark must never reach the pointer.
-            return None
         if not math.isfinite(signal.timestamp_ms):
             return None
-
         t = signal.timestamp_ms / 1000.0
-        nose_x = self.fx.filter(signal.nose_x, t)
-        nose_y = self.fy.filter(signal.nose_y, t)
+
+        nose = None
+        if signal.face_found and signal.nose_visible:
+            if math.isfinite(signal.nose_x) and math.isfinite(signal.nose_y):
+                nose = (signal.nose_x, signal.nose_y)
+
+        if nose is None:
+            # Brief dropout (blink/angle/light): hold last good nose briefly.
+            if (
+                self._held_nose is not None
+                and self._last_good_t is not None
+                and (t - self._last_good_t) * 1000.0 <= self.settings.nose_hold_ms
+            ):
+                nose = self._held_nose
+            else:
+                return None
+        else:
+            # Reject impossible jumps from landmark glitches.
+            if self._held_nose is not None and self._last_good_t is not None:
+                dt = t - self._last_good_t
+                if 0 < dt <= 0.25:
+                    jump = math.hypot(nose[0] - self._held_nose[0], nose[1] - self._held_nose[1])
+                    limit = nose_jump_limit(signal.face_width_norm, self.settings.max_nose_jump)
+                    if jump > limit:
+                        if (t - self._last_good_t) * 1000.0 <= self.settings.nose_hold_ms:
+                            nose = self._held_nose
+                        else:
+                            return None
+            self._held_nose = nose
+            self._last_good_t = t
+
+        nose_x = self.fx.filter(nose[0], t)
+        nose_y = self.fy.filter(nose[1], t)
         self.last_nose = (nose_x, nose_y)
         self._auto_center_step(t, nose_x, nose_y)
         self._track_velocity(t, nose_x, nose_y)
