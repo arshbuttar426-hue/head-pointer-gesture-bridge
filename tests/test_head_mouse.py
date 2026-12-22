@@ -240,6 +240,33 @@ class HeadMouseTests(unittest.TestCase):
         self.assertAlmostEqual(ndc[0], 0.0, places=3)
         self.assertAlmostEqual(ndc[1], 0.0, places=3)
 
+    def test_deadzone_holds_micro_jitter(self):
+        # Natural head sway: tiny movement around center should not move cursor.
+        mouse = HeadMouse(Settings(auto_center=False, cursor_deadzone_ndc=0.05,
+                                  cursor_one_euro_min_cutoff=10.0, cursor_one_euro_beta=0.0))
+        base = mouse.update(signal(0.5, 0.5, 1000.0))
+        self.assertIsNotNone(base)
+        # tiny jitter (< deadzone) -> hold
+        jitter = mouse.update(signal(0.502, 0.501, 1033.0))
+        self.assertAlmostEqual(jitter[0], base[0], places=6)
+        self.assertAlmostEqual(jitter[1], base[1], places=6)
+
+    def test_deadzone_releases_on_intentional_move(self):
+        mouse = HeadMouse(Settings(auto_center=False, cursor_deadzone_ndc=0.02,
+                                  cursor_one_euro_min_cutoff=10.0, cursor_one_euro_beta=0.0))
+        base = mouse.update(signal(0.5, 0.5, 1000.0))
+        # intentional move well beyond deadzone (toward head-left edge => ndc decreases)
+        moved = mouse.update(signal(0.56, 0.5, 1033.0))
+        self.assertNotAlmostEqual(moved[0], base[0], places=3)
+        # movement is continuous (no jump to full target) and in correct direction
+        full = HeadMouse(Settings(auto_center=False, cursor_deadzone_ndc=0.0,
+                                  cursor_one_euro_min_cutoff=10.0, cursor_one_euro_beta=0.0))
+        full.update(signal(0.5, 0.5, 1000.0))
+        full_moved = full.update(signal(0.56, 0.5, 1033.0))
+        self.assertLess(abs(moved[0] - base[0]), abs(full_moved[0] - base[0]) + 1e-6)
+        self.assertLess(moved[0], base[0])  # toward left edge in nose space -> negative ndc
+
+
 
 if __name__ == "__main__":
     unittest.main()

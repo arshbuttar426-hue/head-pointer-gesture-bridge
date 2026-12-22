@@ -121,6 +121,8 @@ class HeadMouse:
         self._prev_y = 0.0
         self._last_good_t: Optional[float] = None
         self._held_nose: Optional[Tuple[float, float]] = None
+        self._last_emitted_ndc: Optional[Tuple[float, float]] = None
+        self._deadzone_anchor: Optional[Tuple[float, float]] = None
 
     def reset(self) -> None:
         self.fx.reset()
@@ -137,12 +139,17 @@ class HeadMouse:
         self._last_t = None
         self._last_good_t = None
         self._held_nose = None
+        self._last_emitted_ndc = None
+        self._deadzone_anchor = None
 
     def recenter(self) -> None:
         """Take the current nose as neutral and keep the learned travel."""
         if self.last_nose is None:
             return
         self.range.shift_to(self.last_nose[0], self.last_nose[1])
+        # Range changed underfoot; let next frame re-anchor smoothly.
+        self._last_emitted_ndc = None
+        self._deadzone_anchor = None
 
     def _auto_center_step(self, t: float, nose_x: float, nose_y: float) -> None:
         if not self.settings.auto_center or self._auto_done:
@@ -160,6 +167,9 @@ class HeadMouse:
         self._auto_y = []
         self._auto_start = None
         self._auto_done = True
+        # Range shifted; re-anchor so deadzone doesn't hold a stale point.
+        self._last_emitted_ndc = None
+        self._deadzone_anchor = None
 
     def _to_ndc(self, nose_x: float, nose_y: float) -> Tuple[float, float]:
         u, v = self.range.unit_position(nose_x, nose_y)
@@ -245,8 +255,36 @@ class HeadMouse:
             offset_y = clamp(guess[1] - raw[1], -limit, limit)
         self.advance_ndc = (offset_x, offset_y)
 
-        self.last_ndc = (
+        ndc = (
             clamp(raw[0] + offset_x, -1.0, 1.0),
             clamp(raw[1] + offset_y, -1.0, 1.0),
         )
+
+        # Swivel/stability: ignore micro-jitter (natural head sway) but keep
+        # intentional movement continuous. While inside the deadzone around the
+        # last intentional point, hold the cursor. When the nose moves out of the
+        # deadzone, emit the position minus the deadzone radius in the direction
+        # of travel so motion resumes smoothly (no jump).
+        dz = max(0.0, float(getattr(self.settings, "cursor_deadzone_ndc", 0.0)))
+        if dz > 0.0:
+            if self._deadzone_anchor is None:
+                self._deadzone_anchor = ndc
+            dx = ndc[0] - self._deadzone_anchor[0]
+            dy = ndc[1] - self._deadzone_anchor[1]
+            dist = math.hypot(dx, dy)
+            if dist <= dz:
+                held = self._last_emitted_ndc if self._last_emitted_ndc is not None else self._deadzone_anchor
+                self.advance_ndc = (0.0, 0.0)
+                self.last_ndc = held
+                self._last_emitted_ndc = held
+                return self.last_ndc
+            scale = (dist - dz) / dist
+            ndc = (
+                clamp(self._deadzone_anchor[0] + dx * scale, -1.0, 1.0),
+                clamp(self._deadzone_anchor[1] + dy * scale, -1.0, 1.0),
+            )
+            self._deadzone_anchor = ndc
+
+        self._last_emitted_ndc = ndc
+        self.last_ndc = ndc
         return self.last_ndc

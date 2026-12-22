@@ -93,8 +93,9 @@ class Settings:
     cursor_invert_x: bool = False
     cursor_invert_y: bool = False
     use_nose_anchor: bool = True
-    cursor_one_euro_min_cutoff: float = 0.8
-    cursor_one_euro_beta: float = 12.0
+    # Smoother = lower min_cutoff/beta (more "swivel" drift, a bit more lag).
+    cursor_one_euro_min_cutoff: float = 0.45
+    cursor_one_euro_beta: float = 8.0
     cursor_one_euro_d_cutoff: float = 1.5
 
     # Forward guess: the pointer is placed a little ahead of the smoothed
@@ -102,6 +103,9 @@ class Settings:
     # than the plain smoothed point. Use --predict-ms 30 to try it.
     cursor_predict_ms: float = 0.0
     cursor_predict_max_ndc: float = 0.04
+    # Ignore micro-jitter: nose must move this NDC distance before cursor moves.
+    # Soft/continuous deadzone so movement starts smoothly (no jump).
+    cursor_deadzone_ndc: float = 0.012
 
     # Nose positions (Vision normalized image coords) at the edges of the
     # comfortable head range. Set by `--mode calibrate-cursor`.
@@ -174,6 +178,7 @@ class Settings:
         self.cursor_one_euro_d_cutoff = max(1e-3, self.cursor_one_euro_d_cutoff)
         self.cursor_predict_ms = _clamp(self.cursor_predict_ms, 0.0, 500.0)
         self.cursor_predict_max_ndc = _clamp(self.cursor_predict_max_ndc, 0.0, 1.0)
+        self.cursor_deadzone_ndc = _clamp(getattr(self, "cursor_deadzone_ndc", 0.012), 0.0, 0.5)
 
         self.head_left_x = _clamp(self.head_left_x, 0.0, 1.0)
         self.head_right_x = _clamp(self.head_right_x, 0.0, 1.0)
