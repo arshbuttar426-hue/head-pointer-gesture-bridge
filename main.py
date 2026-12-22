@@ -669,9 +669,7 @@ def run_camera(args, settings: Settings) -> None:
                 from dataclasses import asdict
                 import json as _json
 
-                row = asdict(signal)
-                row["eyes_usable"] = signal.eyes_usable
-                record_file.write(_json.dumps(row) + "\n")
+                record_file.write(_json.dumps(asdict(signal)) + "\n")
                 record_file.flush()
             diagnostics.frame(
                 now * 1000.0,

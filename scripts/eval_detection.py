@@ -32,7 +32,12 @@ def main() -> int:
     n = len(rows)
     face = sum(1 for r in rows if r.get("face_found"))
     nose = sum(1 for r in rows if r.get("nose_visible"))
-    eyes = sum(1 for r in rows if r.get("eyes_usable"))
+    def _eyes_usable(r):
+        if "eyes_usable" in r:
+            return bool(r["eyes_usable"])
+        return bool(r.get("left_visible")) and bool(r.get("right_visible"))
+
+    eyes = sum(1 for r in rows if _eyes_usable(r))
     enhanced = sum(1 for r in rows if r.get("enhanced"))
     low_light = sum(1 for r in rows if float(r.get("frame_luma", 255)) <= 55)
 
@@ -73,7 +78,7 @@ def main() -> int:
     for lo, hi, label in [(0,15,'0-15'),(15,30,'15-30'),(30,45,'30-45'),(45,90,'45-90')]:
         m = [r for r in rows if r.get('face_found') and lo <= abs(float(r.get('yaw_deg',0))) < hi]
         if m:
-            print(f"yaw {label}: n={len(m)} nose={pct(sum(1 for r in m if r.get('nose_visible')),len(m)):.1f}% eyes={pct(sum(1 for r in m if r.get('eyes_usable')),len(m)):.1f}%")
+            print(f"yaw {label}: n={len(m)} nose={pct(sum(1 for r in m if r.get('nose_visible')),len(m)):.1f}% eyes={pct(sum(1 for r in m if _eyes_usable(r)),len(m)):.1f}%")
     for lo, hi, label in [(0,40,'dark'),(40,80,'dim'),(80,256,'ok')]:
         m = [r for r in rows if lo <= float(r.get('frame_luma',0)) < hi]
         if m:
