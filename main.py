@@ -689,8 +689,9 @@ def run_camera(args, settings: Settings) -> None:
                 if ndc is not None:
                     point_source.set(*driver.move_ndc(ndc[0], ndc[1]))
 
-            actions = machine.update(signal)
-            _emit(actions, machine, sink, point_source)
+            if not args.no_actions:
+                actions = machine.update(signal)
+                _emit(actions, machine, sink, point_source)
 
             if frame % 15 == 0:
                 if args.pose:
@@ -757,6 +758,11 @@ def main() -> None:
         default="demo",
     )
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument(
+        "--no-actions",
+        action="store_true",
+        help="Drive the pointer only; emit no clicks or dictation actions.",
+    )
     parser.add_argument("--camera-index", type=int, default=None)
     parser.add_argument("--calibration", type=Path, default=DEFAULT_CALIBRATION)
     parser.add_argument("--pose", action="store_true")
