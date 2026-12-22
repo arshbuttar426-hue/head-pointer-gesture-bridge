@@ -1,137 +1,146 @@
+<div align="center">
+
 # Head Pointer Gesture Bridge
 
-macOS **Head Pointer** stays the cursor engine. This project adds a gesture
-state machine around its single pointer point, and ports the reusable logic from
-`vendor/parallax` (the repo behind the ElstonWorks head-tracking demo) into the
-Python bridge.
+**Hands-free cursor control for macOS — native Head Pointer gestures, plus a calibrated nose-driven cursor you can actually aim.**
 
-## What is integrated
+[![CI](https://github.com/arshbuttar426-hue/head-pointer-gesture-bridge/actions/workflows/ci.yml/badge.svg)](https://github.com/arshbuttar426-hue/head-pointer-gesture-bridge/actions/workflows/ci.yml)
+![platform](https://img.shields.io/badge/platform-macOS-black)
+![python](https://img.shields.io/badge/python-3.14-3776AB?logo=python&logoColor=white)
+![camera](https://img.shields.io/badge/camera-local_only-2ea44f)
+![license](https://img.shields.io/badge/license-MIT-blue)
 
-- **Cursor driving** — the tracker can move the pointer itself. It locks onto
-  the **nose tip** (a steady point that moves with the whole head), smooths it
-  with a One Euro filter, and maps the **calibrated** head range onto the full
-  screen. Blink and mouth clicks then fire at the driven pointer position.
-- **Head direction state** — the two ends of the face outline stand in for the
-  ears (Apple Vision has no ear landmarks). When one side compresses toward the
-  nose, the head turned that way. When both sides stay open and the ear line
-  moves up or down, the move is a nod or roll. States: `front`, `turn_left`,
-  `turn_right`, `circular`. The nose stays the only pointing signal; the state
-  is shown in the HUD.
+<br>
 
-- **Native pointer + actions** — `HeadPointerPoint` reads the one cursor point;
-  `MacActionSink` posts Quartz clicks at that point. Blink/double-blink/mouth
-  gestures come from Apple Vision landmarks. Native blink/open-mouth Alternate
-  Pointer Actions must be off to avoid double clicks.
-- **Full head-tracking layer** (from `parallax/index.html`) — One Euro filters,
-  velocity extrapolation, horizon stabilization (`levelY`/`depthBias`),
-  face-loss recovery, reacquisition, and eye-point prediction.
-- **3D-in-2D math** — off-axis frustum, screen/window back-projection, physical
-  viewport offsets, floor-mirror frustum, stereo eye separation.
-- **Stereo subsystem** — ray observation, rectification, triangulation, two-stop
-  rig fit, pitch/yaw solve, frame-skew alignment, stability checks, profile
-  validation.
-- **Hand layer** — rigid palm depth fit, finger extension/cues, stable-ID
-  assignment, One Euro hand filters, aim/grab/carry, push/sweep, throw release,
-  sub-stepped physics, and optional side-camera reach assist.
-- **Diagnostics** — rolling FPS/camera/face rates and inference timing.
-- **Vendored demos** — the original browser repo is kept under `vendor/parallax`
-  for reference and can be served locally.
+<img src="docs/overview.svg" alt="Head Pointer Gesture Bridge overview" width="960">
 
-Browser-only parts (Three.js scene, WebGL shaders, DOM UI, MediaPipe/WASM,
-`getUserMedia`) are intentionally not ported. Nothing is uploaded; camera frames
-stay local. FaceID/TrueDepth is not exposed to normal Mac apps, so the bridge
-uses the webcam + Vision, with yaw gating for hidden eyes.
+</div>
 
-## Setup
+---
 
-1. Enable Head Pointer: System Settings → Accessibility → Motor → Pointer
-   Control → Head pointer. Turn Head Pointer **off** when you use
-   `--drive-cursor`, so the two do not fight over the pointer.
-2. Turn **off** native Alternate Pointer Actions for blink/open-mouth.
-3. Grant the terminal/Python binary **Accessibility** and **Camera** access.
-4. `python3 -m pip install -r requirements.txt`
-5. Fine-tune the map: `python3 main.py --mode guide`. A browser page opens
-   with a ball on a thin path. **The ball moves only while the cursor is on
-   it**, so every saved sample is a clean point. The app then fits the map to
-   your own travel and reports the path error before and after. It keeps the
-   raw samples in `guide_samples.json`; `--fit-only` refits them.
-6. Coarse head range: `python3 main.py --mode calibrate-cursor`.
-   Move the head in one slow big circle for 12 seconds. The sweep learns the
-   left, right, up and down edges, the neutral centre, and the neutral side
-   bias. The saved range maps that travel onto the full screen. A posture
-   change is handled by the centre lock at start, or by key `r` in
-   `cursor_test.py`.
+## Why this exists
 
-## Use
+macOS Head Pointer can move a cursor, but its built-in blink/mouth actions are fragile: a head turn hides one eye and the system can read it as a deliberate click. This project keeps the single pointer point as the source of truth and wraps it in a **calibrated, guarded gesture layer** — with a second mode that drives the pointer itself from a smoothed nose anchor.
 
-```sh
-# state machine + pointer (no camera)
-python3 main.py --mode demo --dry-run
+No cloud. No FaceID stream (not exposed to normal Mac apps). Just the webcam + Apple Vision, local math, and Quartz events.
 
-# per-user thresholds for blink/mouth pitches
-python3 main.py --mode calibrate
+## What you get
 
-# learn the head range for cursor driving (nose anchor)
-python3 main.py --mode calibrate-cursor
+| | |
+|---|---|
+| **Nose-driven cursor** | Maps the nose tip (stable through blinks) to the full screen with a learned head range, One Euro smoothing, auto-center, recenter, and optional capped velocity lead. |
+| **Guided calibration** | A browser path-follow session records clean nose↔target samples (the ball only moves while you're on it), then least-squares fits the map and reports error before/after. |
+| **Gesture actions** | Blink → click, double-blink → double-click, mouth-open → dictation hook (Handy deferred). Timed, debounced, yaw/quality gated so a hidden eye can't misfire. |
+| **Head direction state** | `front / turn_left / turn_right / circular / unknown` from face-outline ear proxies + nose/ear geometry, frame-held to resist noise. |
+| **Parallax-grade math** | Ported core from [`Lukeelston/parallax`](https://github.com/Lukeelston/parallax) (vendored): One Euro filters, prediction, horizon stabilization, face-loss recovery, off-axis projection, stereo, hand/reach/physics primitives. |
+| **Live test overlay** | Transparent on-screen HUD: pointer, tracked eye, projected 3D targets, hit counts, gesture log, FPS/camera/face diagnostics. |
 
-# guided fine-tune: follow a thin path in the browser with the cursor
-python3 main.py --mode guide
+## How it works
 
-# refit the map from the samples of the last guided run
-python3 main.py --mode guide --fit-only
-
-# camera watcher, no clicks
-python3 main.py --mode camera --dry-run --pose --hud
-
-# drive the pointer from the head and click with blinks (no Head Pointer)
-python3 main.py --mode camera --drive-cursor --dry-run --hud
-python3 main.py --mode camera --drive-cursor
-
-# live clicks at the native Head Pointer location
-python3 main.py --mode camera
-
-# on-screen cursor test overlay (synthetic gestures, no camera)
-python3 cursor_test.py --dry-run --no-camera
-
-# overlay while the bridge drives the pointer from the tracked nose
-python3 cursor_test.py --dry-run --drive-cursor
-
-# full test: native cursor + webcam Vision gestures + parallax head tracking
-python3 cursor_test.py --dry-run
-python3 cursor_test.py               # live clicks at the native cursor
-
-# run the original offline demos from the vendored repo
-python3 main.py --mode parallax
-python3 main.py --mode smoke   # needs playwright + Chrome
+```mermaid
+flowchart LR
+    A[Webcam frame] --> B[Apple Vision landmarks]
+    B --> C{Mode}
+    C -->|drive-cursor| D[HeadMouse\nnose range → NDC]
+    D --> E[CursorDriver\nQuartz mouse move]
+    C -->|native| F[HeadPointerPoint\nQuartz cursor read]
+    B --> G[GestureStateMachine\nblink / double / mouth]
+    E --> H[MacActionSink\nclick at pointer]
+    F --> H
+    G --> H
+    B --> I[HeadStateDetector\nfront / turn / circular]
+    B --> J[EyeTracker + recovery\npose / projection / diagnostics]
 ```
 
-Demo commands: `s` single blink, `d` double blink, `m` mouth, `p` pose, `r`
-recenter, `q` quit.
+## Quick start
 
-Cursor-test keys: `b` blink, `d` double blink, `m` mouth, `r` recenter, `p`
-toggle pose overlay, `q` quit. The overlay draws the native pointer (cyan),
-the tracked eye point (green), projected 3D targets (purple), live gesture
-actions, hit counts, and rate diagnostics. Clicking a projected target counts
-a hit; remove `--dry-run` to post real clicks at the Head Pointer location.
+```sh
+# 1) install
+python3 -m pip install -r requirements.txt
 
-## Layout
+# 2) learn your head range (slow big circle, ~12s)
+python3 main.py --mode calibrate-cursor
 
-- `smart_click/state_machine.py` — blink/double-blink/mouth timing.
-- `smart_click/vision_source.py` — OpenCV frame → Vision landmarks → signals.
-- `smart_click/head_mouse.py` — nose range map, centre lock and smoothed
-  head-to-screen pointer.
-- `smart_click/head_state.py` — front / turn / circular state from the face
-  outline ends.
-- `smart_click/guide.py` — guided path, sample filtering and the map fit.
-- `smart_click/eye_adapter.py` — Vision face box or nose tip → parallax-style
-  eye sample.
-- `smart_click/pose_source.py` — filters, prediction, stabilization, recovery.
-- `smart_click/projection.py`, `viewport.py` — off-axis frustum and 3D↔2D math.
-- `smart_click/stereo_math.py`, `hand_math.py` — stereo rig and hand gesture math.
-- `smart_click/interaction.py`, `physics.py` — aim/grab/carry, forces, shapes.
-- `smart_click/side_reach.py` — optional side-camera depth/reach assist.
-- `smart_click/diagnostics.py` — rate/HUD accounting.
-- `vendor/parallax/` — untouched upstream repo for reference.
+# 3) fine-tune the map (follow the ball in the browser)
+python3 main.py --mode guide
 
-Handy (STT) is still deferred: `DICTATION_TOGGLE` only logs. It will be a single
-action-sink branch at `Option+Space` once the core is verified.
+# 4) drive the cursor + gestures (turn macOS Head Pointer OFF for this mode)
+python3 main.py --mode camera --drive-cursor --dry-run --hud
+python3 main.py --mode camera --drive-cursor
+```
+
+> [!IMPORTANT]
+> **Before live clicks:** turn **off** macOS Alternate Pointer Actions for blink/open-mouth (avoids double-firing). Grant the terminal **Accessibility** + **Camera** access. When using `--drive-cursor`, disable macOS Head Pointer so the two don't fight.
+
+## Modes & commands
+
+```sh
+python3 main.py --mode demo --dry-run                 # state machine only, no camera
+python3 main.py --mode calibrate                      # tune blink/mouth thresholds
+python3 main.py --mode calibrate-cursor               # learn head range (nose anchor)
+python3 main.py --mode guide                          # guided browser path-fit
+python3 main.py --mode guide --fit-only               # refit from guide_samples.json
+python3 main.py --mode camera --dry-run --pose --hud  # watch signals, no clicks
+python3 main.py --mode camera --drive-cursor --hud    # bridge moves pointer
+python3 main.py --mode camera                         # click at native Head Pointer
+
+python3 cursor_test.py --dry-run --no-camera          # overlay, synthetic gestures
+python3 cursor_test.py --dry-run --drive-cursor       # overlay + bridge-driven cursor
+python3 cursor_test.py --dry-run                      # overlay + camera + native pointer
+```
+
+| Context | Keys |
+|---|---|
+| `demo` | `s` single blink · `d` double · `m` mouth · `p` pose · `r` recenter · `q` quit |
+| `cursor_test.py` overlay | `b` blink · `d` double · `m` mouth · `r` recenter · `p` pose overlay · `q` quit |
+
+Useful flags: `--drive-cursor`, `--invert-x/--invert-y`, `--predict-ms <ms>` (0 = off), `--hud`, `--pose`, `--dry-run`, `--camera-index`, `--calibration`.
+
+## Project layout
+
+```text
+main.py                  CLI modes (demo/camera/calibrate/guide/parallax)
+cursor_test.py           transparent macOS overlay test app
+smart_click/
+  head_mouse.py          nose range map, auto-center, smoothing, lead
+  cursor_driver.py       NDC → screen points, Quartz mouse-move posting
+  state_machine.py       blink / double-blink / mouth timing + gating
+  vision_source.py       OpenCV frame → Apple Vision landmarks → signals
+  head_state.py          front/turn/circular from ear-proxy geometry
+  guide.py               guided path, sample filter, least-squares map fit
+  eye_adapter.py         face/nose → eye sample
+  pose_source.py         One Euro + prediction + stabilization + recovery
+  projection.py          off-axis frustum / mirror / world↔screen
+  viewport.py            physical screen/window math
+  stereo_math.py         stereo rig / rectify / triangulate / solve
+  hand_math.py           palm/extension/cues/assignment (ported math)
+  side_reach.py          optional side-camera reach assist
+  interaction.py         aim/grab/carry/push/sweep
+  physics.py             sub-stepped floaters
+  diagnostics.py         rolling FPS/camera/face/infer rates
+vendor/parallax/         upstream Lukeelston/parallax demo (reference)
+tests/                   181 unit tests (pure-Python, CI-safe)
+```
+
+## Quality & safety
+
+- **181 tests** covering state machine, pose/recovery, projection, stereo, hand, interaction, physics, guide fit, cursor mapping, config hardening.
+- **Hardened config:** clamped ranges, bad-JSON/type coercion, atomic save, NaN/inf guards on cursor/fit paths.
+- **Gated actions:** yaw/face-quality/eye-visibility gates + hold frames + cooldowns to prevent hidden-eye false clicks.
+- **Local-only:** frames never leave the machine. `calibration.json` / `guide_samples.json` are personal and gitignored.
+
+## Notes / limits
+
+- macOS only (Quartz/Vision/AppKit). Camera access requires the terminal/Python to be granted permission.
+- Native Head Pointer and `--drive-cursor` both move the pointer — use one at a time.
+- Hand/stereo/side-reach math is ported and tested; live MediaPipe hand feed is not wired in this build.
+- `DICTATION_TOGGLE` is logged only; Handy (`Option+Space`) hookup is the next action-sink step.
+- FaceID/TrueDepth is not available to normal apps — by design we use the webcam.
+
+## Credits
+
+- Head-tracking / off-axis / stereo / hand math ported from [Lukeelston/parallax](https://github.com/Lukeelston/parallax) (vendored under `vendor/parallax/` for reference; see its README for original demo context).
+
+## License
+
+[MIT](LICENSE) © Arsh Buttar. Vendored `vendor/parallax/` remains the work of its original author(s).

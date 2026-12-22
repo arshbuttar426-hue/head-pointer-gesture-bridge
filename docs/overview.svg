@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="720" viewBox="0 0 1600 720" role="img" aria-label="Head Pointer Gesture Bridge overview">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b1220"/>
+      <stop offset="55%" stop-color="#101a2b"/>
+      <stop offset="100%" stop-color="#0a1a17"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#7cf7d4"/>
+      <stop offset="100%" stop-color="#6aa9ff"/>
+    </linearGradient>
+    <filter id="glow" x="-20%" y="-40%" width="140%" height="180%">
+      <feGaussianBlur stdDeviation="6" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <style>
+      .mono{font:500 22px ui-monospace,SFMono-Regular,Menlo,monospace;}
+      .sans{font:500 28px -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;}
+      .title{font:700 64px -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif; fill:#f5fbff;}
+      .sub{font:400 28px -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif; fill:#9fb3c8;}
+      .label{font:600 24px -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif; fill:#eaf4ff;}
+      .small{font:400 20px -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif; fill:#9fb3c8;}
+      .chip{font:600 20px ui-monospace,SFMono-Regular,Menlo,monospace; fill:#bfeee0;}
+    </style>
+  </defs>
+
+  <rect width="1600" height="720" rx="36" fill="url(#bg)"/>
+  <g opacity="0.25" stroke="#7cf7d4" stroke-width="1">
+    <path d="M0 120H1600M0 240H1600M0 360H1600M0 480H1600M0 600H1600"/>
+    <path d="M160 0V720M320 0V720M480 0V720M640 0V720M800 0V720M960 0V720M1120 0V720M1280 0V720M1440 0V720"/>
+  </g>
+  <ellipse cx="1250" cy="220" rx="260" ry="160" fill="#6aa9ff" opacity="0.08"/>
+  <ellipse cx="420" cy="520" rx="320" ry="180" fill="#7cf7d4" opacity="0.07"/>
+
+  <text x="90" y="110" class="title">Head Pointer Gesture Bridge</text>
+  <text x="92" y="152" class="sub">macOS hands-free cursor control · local Vision · calibrated nose anchor · guarded gestures</text>
+  <rect x="92" y="182" width="520" height="4" rx="2" fill="url(#accent)" filter="url(#glow)"/>
+
+  <!-- Pipeline cards -->
+  <g transform="translate(90 250)">
+    <rect x="0" y="0" width="300" height="170" rx="22" fill="#121d2e" stroke="#2a3f5a"/>
+    <text x="28" y="48" class="label">Webcam + Vision</text>
+    <text x="28" y="84" class="small">face / nose / eye landmarks</text>
+    <text x="28" y="114" class="small">yaw + quality signals</text>
+    <text x="28" y="148" class="chip">local only</text>
+  </g>
+
+  <g transform="translate(455 250)">
+    <rect x="0" y="0" width="320" height="170" rx="22" fill="#121d2e" stroke="#2a3f5a"/>
+    <text x="28" y="48" class="label">HeadMouse map</text>
+    <text x="28" y="84" class="small">nose range → full screen</text>
+    <text x="28" y="114" class="small">One Euro + auto-center + lead</text>
+    <text x="28" y="148" class="chip">guide-calibrated</text>
+  </g>
+
+  <g transform="translate(840 250)">
+    <rect x="0" y="0" width="300" height="170" rx="22" fill="#121d2e" stroke="#2a3f5a"/>
+    <text x="28" y="48" class="label">Gesture engine</text>
+    <text x="28" y="84" class="small">blink / double / mouth</text>
+    <text x="28" y="114" class="small">hold + cooldown + yaw gate</text>
+    <text x="28" y="148" class="chip">no hidden-eye misfire</text>
+  </g>
+
+  <g transform="translate(1205 250)">
+    <rect x="0" y="0" width="305" height="170" rx="22" fill="#132a28" stroke="#2f6b5f"/>
+    <text x="28" y="48" class="label">Quartz action</text>
+    <text x="28" y="84" class="small">move pointer · click at point</text>
+    <text x="28" y="114" class="small">dry-run safe / HUD verified</text>
+    <text x="28" y="148" class="chip" fill="#7cf7d4">hands-free</text>
+  </g>
+
+  <!-- arrows -->
+  <g stroke="url(#accent)" stroke-width="4" fill="none" stroke-linecap="round" filter="url(#glow)">
+    <path d="M392 335H452"/>
+    <path d="M777 335H837"/>
+    <path d="M1142 335H1202"/>
+  </g>
+  <g fill="#7cf7d4">
+    <polygon points="452,327 468,335 452,343"/>
+    <polygon points="837,327 853,335 837,343"/>
+    <polygon points="1202,327 1218,335 1202,343"/>
+  </g>
+
+  <!-- bottom row -->
+  <g transform="translate(90 500)">
+    <rect x="0" y="0" width="1420" height="118" rx="20" fill="#0f1826" stroke="#22324a"/>
+    <text x="34" y="46" class="mono" fill="#7cf7d4">python3 main.py --mode guide</text>
+    <text x="470" y="46" class="small">fit the map</text>
+    <text x="640" y="46" class="mono" fill="#7cf7d4">--mode camera --drive-cursor --hud</text>
+    <text x="1180" y="46" class="small">drive + click</text>
+    <text x="34" y="88" class="small">181 tests · macOS Quartz/Vision · vendored parallax math · personal calibration gitignored</text>
+    <text x="1185" y="88" class="small" fill="#b7c9da">MIT © Arsh Buttar</text>
+  </g>
+</svg>
